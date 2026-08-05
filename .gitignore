@@ -3,3 +3,8 @@
 /.phpunit.cache/
 /.phpunit.result.cache
 /var/
+
+# IDE configuration is per-developer, not per-project.
+/.idea/
+/.vscode/
+/*.iml
