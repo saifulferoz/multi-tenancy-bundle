@@ -4,3 +4,12 @@ parameters:
         - src
         - tests
     treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # The bundle supports doctrine/orm ^3.0, but
+        # Configuration::enableNativeLazyObjects() only exists from 3.4.
+        # PHPStan analyses against whichever version is installed, so on a
+        # recent ORM the guard looks redundant. It is not: the CI
+        # lowest-dependency lane runs ORM 3.0, where the method is absent.
+        -
+            identifier: function.alreadyNarrowedType
+            path: tests/Security/OrmConfigFactory.php

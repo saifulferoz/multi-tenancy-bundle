@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} / Symfony ${{ matrix.symfony }} ${{ matrix.dependencies }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+        symfony: ['7.4', '8.0']
+        dependencies: ['highest']
+        include:
+          # Lowest deps on the oldest supported PHP: this is the lane that
+          # catches APIs added partway through a dependency's major line.
+          # ORM 3.0 has no Configuration::enableNativeLazyObjects(), which the
+          # test bootstrap must tolerate.
+          - php: '8.3'
+            symfony: '7.4'
+            dependencies: 'lowest'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite
+          coverage: none
+          ini-values: error_reporting=E_ALL
+
+      - name: Constrain Symfony version
+        run: |
+          composer require --no-update --no-interaction \
+            "symfony/config:^${{ matrix.symfony }}" \
+            "symfony/console:^${{ matrix.symfony }}" \
+            "symfony/dependency-injection:^${{ matrix.symfony }}" \
+            "symfony/event-dispatcher:^${{ matrix.symfony }}" \
+            "symfony/http-foundation:^${{ matrix.symfony }}" \
+            "symfony/http-kernel:^${{ matrix.symfony }}"
+          composer require --dev --no-update --no-interaction \
+            "symfony/framework-bundle:^${{ matrix.symfony }}" \
+            "symfony/security-bundle:^${{ matrix.symfony }}" \
+            "symfony/var-exporter:^${{ matrix.symfony }}" \
+            "symfony/cache:^${{ matrix.symfony }}"
+
+      - uses: ramsey/composer-install@v3
+        with:
+          dependency-versions: ${{ matrix.dependencies }}
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+  static-analysis:
+    name: PHPStan
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+          coverage: none
+
+      - uses: ramsey/composer-install@v3
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress
+
+  composer-validate:
+    name: Validate composer.json
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - run: composer validate --strict --no-check-lock

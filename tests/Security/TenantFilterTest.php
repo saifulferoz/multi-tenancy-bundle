@@ -7,7 +7,6 @@ namespace Feroz\MultiTenancyBundle\Tests\Security;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMSetup;
 use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
@@ -32,15 +31,7 @@ final class TenantFilterTest extends TestCase
 
     protected function setUp(): void
     {
-        $config = ORMSetup::createAttributeMetadataConfiguration(
-            [__DIR__.'/Fixtures'],
-            isDevMode: true,
-        );
-        $config->addFilter('tenant', TenantFilter::class);
-
-        if (\PHP_VERSION_ID >= 80400) {
-            $config->enableNativeLazyObjects(true);
-        }
+        $config = OrmConfigFactory::create([__DIR__.'/Fixtures'], TenantFilter::class);
 
         $connection = DriverManager::getConnection(
             ['driver' => 'pdo_sqlite', 'memory' => true],

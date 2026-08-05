@@ -2,6 +2,8 @@
 
 Multi-tenancy for Symfony with tenant-safe defaults.
 
+Tested on PHP 8.3–8.5 × Symfony 7.4 and 8.x, including a lowest-dependency lane.
+
 Every isolation decision in this bundle was verified against real Doctrine and
 Symfony behaviour rather than assumed. The reasoning — including the places the
 original design turned out to be wrong — is recorded in:
@@ -32,9 +34,8 @@ the documentation.
 
 **Not yet built, in rough order of risk** — see [PLAN.md §8.1](PLAN.md):
 Messenger tenant propagation (async handlers run under whatever tenant the
-worker last touched), cache key prefixing, `tenant:schema:audit`, heterogeneous
-platform detection, and a CI matrix. The suite has only ever run on PHP 8.5 and
-Symfony 8.1, so the `^7.4` support claim is unverified.
+worker last touched), cache key prefixing, `tenant:schema:audit`, and
+heterogeneous platform detection.
 
 ## Installation
 

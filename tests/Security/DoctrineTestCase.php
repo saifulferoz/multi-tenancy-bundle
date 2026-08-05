@@ -7,7 +7,6 @@ namespace Feroz\MultiTenancyBundle\Tests\Security;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMSetup;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantFilter;
 use PHPUnit\Framework\TestCase;
 
@@ -17,17 +16,7 @@ abstract class DoctrineTestCase extends TestCase
 
     protected function setUp(): void
     {
-        $config = ORMSetup::createAttributeMetadataConfiguration(
-            [__DIR__.'/Fixtures'],
-            isDevMode: true,
-        );
-        $config->addFilter('tenant', TenantFilter::class);
-
-        if (\PHP_VERSION_ID >= 80400) {
-            // Required by ORM 3 on PHP >= 8.4; the legacy lazy-ghost path was
-            // removed in symfony/var-exporter 8.
-            $config->enableNativeLazyObjects(true);
-        }
+        $config = OrmConfigFactory::create([__DIR__.'/Fixtures'], TenantFilter::class);
 
         $connection = DriverManager::getConnection(
             ['driver' => 'pdo_sqlite', 'memory' => true],

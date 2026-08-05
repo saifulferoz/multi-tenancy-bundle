@@ -8,7 +8,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMSetup;
 use Feroz\MultiTenancyBundle\Exception\ActiveTransactionException;
 use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\Database\TenantDsnResolver;
@@ -60,11 +59,7 @@ final class MultiDatabaseIsolationTest extends TestCase
             $seed->close();
         }
 
-        $config = ORMSetup::createAttributeMetadataConfiguration([__DIR__.'/Fixtures'], isDevMode: true);
-
-        if (\PHP_VERSION_ID >= 80400) {
-            $config->enableNativeLazyObjects(true);
-        }
+        $config = OrmConfigFactory::create([__DIR__.'/Fixtures']);
 
         $defaultParams = ['driver' => 'pdo_sqlite', 'path' => $this->dir.'/acme.sqlite'];
         $base = DriverManager::getConnection($defaultParams);

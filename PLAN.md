@@ -319,9 +319,11 @@ Ranked by what a user would actually hit:
    the same slug.
 4. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
    tenants on one connection generate wrong SQL with no error.
-5. **CI matrix** — the suite has only ever run on PHP 8.5 / Symfony 8.1. The
-   `^7.4` support claim in `composer.json` is **untested**.
-6. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+5. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+
+**Resolved:** the CI matrix now runs PHP 8.3/8.4/8.5 x Symfony 7.4/8.0 plus a
+lowest-dependency lane, so the `composer.json` support range is verified rather
+than claimed.
 
 ## 8.2 Where the design was wrong
 
@@ -361,9 +363,10 @@ security control rather than trusting a green suite.
   - a session token from tenant A is rejected at tenant B (Phase 5 probe), with
     each of the two defences tested in isolation
   - permissions never cross tenants; a subject from another tenant is denied
-- CI matrix: PHP 8.3/8.4/8.5 × Symfony 7.4/8.1, plus `--prefer-lowest`.
-  **Not set up.** The suite has only ever run on PHP 8.5 / Symfony 8.1, so the
-  `^7.4` support claim is unverified — see §8.1.
+- CI matrix: PHP 8.3/8.4/8.5 × Symfony 7.4/8.0, plus a `--prefer-lowest` lane on
+  the oldest supported PHP. The lowest lane is the one that earns its keep: it
+  caught `Configuration::enableNativeLazyObjects()` being absent from ORM 3.0,
+  which `^3.0` allows.
   The cross-tenant auth suite runs against **both** identity models.
 - PHPStan level 8 (level 9 on `src/Tenant` and `src/Security`), PHP-CS-Fixer,
   Rector.
