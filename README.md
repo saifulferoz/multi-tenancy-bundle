@@ -15,6 +15,7 @@ original design turned out to be wrong — is recorded in:
 - [PHASE-4-CONTRACTS.md](PHASE-4-CONTRACTS.md) — multi-database isolation
 - [PHASE-5-AUTH-CONTRACTS.md](PHASE-5-AUTH-CONTRACTS.md) — per-tenant auth, RBAC
 - [PHASE-6-API-CONTRACTS.md](PHASE-6-API-CONTRACTS.md) — stateless API auth
+- [CHANGELOG.md](CHANGELOG.md) — what shipped in each release
 
 Each contract opens with a table reconciling what it specified against what
 actually shipped. Sections marked "not built" are real gaps, not oversights in
@@ -34,11 +35,13 @@ the documentation.
 | Cache key prefixing | done |
 | Schema audit command | done |
 | Heterogeneous platform detection | done |
-| Per-tenant SSO (OIDC/SAML) | planned |
 
-**Not yet built** — see [PLAN.md §8.1](PLAN.md): serialization leak guard,
-per-tenant SSO (OIDC/SAML), schema-per-tenant isolation, API response envelope.
-These are additive features; the known silent-failure modes are closed.
+Everything above ships in 1.0.0.
+
+**Not yet built** — see [PLAN.md §8.1](PLAN.md): per-tenant SSO (OIDC/SAML),
+schema-per-tenant isolation, a serialization leak guard, and an API response
+envelope. These are additive features rather than gaps: every known
+silent-failure mode is closed and covered by tests.
 
 ## Installation
 
@@ -262,6 +265,60 @@ Symfony's own deauthentication path; any other exception escapes as a 500.
 `ContextListener` — and therefore `refreshUser()` — when `stateless: false`, so
 API requests rely on defence 1 and the voter instead.
 
+### What you have to implement
+
+Authorization derives entirely from the membership, never from the user row: a
+role granted on the user would apply in every tenant at once. So there is no
+default — you supply the lookup.
+
+```php
+use Feroz\MultiTenancyBundle\Security\TenantMembershipInterface;
+use Feroz\MultiTenancyBundle\Security\TenantMembershipProviderInterface;
+
+final class MembershipProvider implements TenantMembershipProviderInterface
+{
+    public function findMembership(
+        string $userIdentifier,
+        TenantInterface $tenant,
+    ): ?TenantMembershipInterface {
+        // null means "not a member here", which reads as "not authenticated
+        // here" — that is the intended meaning, not an error.
+        return $this->repository->findOneBy([
+            'user' => $userIdentifier,
+            'tenant' => $tenant->getId(),
+        ]);
+    }
+}
+```
+
+A membership answers five questions:
+
+```php
+interface TenantMembershipInterface
+{
+    public function getUserIdentifier(): string;
+    public function getTenantId(): string|int;
+
+    /** @return list<string> tenant-local role names */
+    public function getRoles(): array;
+
+    /** @return list<string> effective permissions, already flattened */
+    public function getPermissions(): array;
+
+    public function isActive(): bool;
+}
+```
+
+`getPermissions()` returns the flattened set, not roles to expand. The bundle
+does not know how a tenant maps roles to permissions — that mapping is yours,
+and keeping it out of the interface is what lets "Editor" mean different things
+in different tenants.
+
+There is no permission cache: the provider is consulted on each `isGranted()`,
+so revoking a membership takes effect on the next request rather than when a
+token expires. If that lookup is hot, cache it in your provider — and key the
+cache by tenant.
+
 ### Authorization
 
 Application code checks **permissions**, never role names:
@@ -278,6 +335,35 @@ either — it compiles into the container, one hierarchy per application.
 Passing the subject matters. `TenantPermissionVoter` denies a permission that is
 genuinely held when the subject belongs to another tenant, which is the IDOR the
 Doctrine filter does not always catch.
+
+That check only runs on subjects that can answer which tenant owns them:
+
+```php
+use Feroz\MultiTenancyBundle\Security\TenantOwnedInterface;
+
+#[ORM\Entity]
+#[TenantAware]
+class Post implements TenantOwnedInterface
+{
+    #[ORM\Column(name: 'tenant_id')]
+    public ?int $tenantId = null;
+
+    public function getTenantId(): string|int|null
+    {
+        return $this->tenantId;
+    }
+}
+```
+
+**Without the interface the ownership check silently does nothing** — the voter
+falls back to "permission alone", because it cannot tell a tenant-owned subject
+from a value object or a plain string. Implement it on anything you pass as a
+subject. A `null` owner is treated as *not* belonging to the active tenant
+rather than belonging to everyone.
+
+Permission strings are opaque to the bundle, so a typo denies access rather than
+erroring. That direction is the safe one, but nothing surfaces the mistake —
+there is no permission catalogue or lint command.
 
 ### API requests
 
@@ -420,6 +506,61 @@ Three behaviours are deliberate:
   leave the remaining tenants unmigrated. Failures are collected, reported per
   tenant, and the exit code is non-zero. Pass `--stop-on-failure` to opt out.
 
+## Extension points
+
+### A custom resolver
+
+Tag any `TenantResolverInterface` with `multi_tenancy.resolver`. Higher priority
+runs first; the first resolver returning non-null wins.
+
+```php
+final class PathPrefixTenantResolver implements TenantResolverInterface
+{
+    public function __construct(private TenantRegistryInterface $registry) {}
+
+    public function supports(ResolutionContext $context): bool
+    {
+        // No Request outside HTTP — console commands and message handlers
+        // share this interface, so never assume one exists.
+        return $context->isHttp();
+    }
+
+    public function resolve(ResolutionContext $context): ?TenantInterface
+    {
+        if (!preg_match('#^/t/([a-z0-9-]+)#', $context->request->getPathInfo(), $m)) {
+            return null;   // "not applicable" — try the next resolver
+        }
+
+        return $this->registry->findByIdentifier($m[1]);
+    }
+}
+```
+
+```yaml
+services:
+    App\Tenant\PathPrefixTenantResolver:
+        tags:
+            - { name: multi_tenancy.resolver, priority: 50 }
+```
+
+Returning `null` means "not applicable, try the next one". Returning an inactive
+tenant aborts the chain with an exception rather than falling through — a
+suspended tenant must not be quietly resolved by a lower-priority path.
+
+### A custom registry
+
+Override the `TenantRegistryInterface` alias. The Doctrine-backed registry is
+the default when `registry.entity` is set; anything else (a config file, a
+remote service) is a matter of implementing three methods.
+
+### A custom isolation strategy
+
+Implement `TenantIsolationStrategyInterface` and alias
+`TenantIsolationStrategyInterface` to it. **`activate()` and `deactivate()` must
+not be called directly** — `TenantContext::runFor()` owns the EntityManager
+clearing that makes a switch safe, and a strategy invoked outside it swaps the
+data source while leaving the identity map populated.
+
 ## Known limitations
 
 - **Raw DBAL bypasses the filter entirely.** Anything built with
@@ -475,6 +616,20 @@ multi_tenancy:
         write_protection: true       # reject cross-tenant inserts/updates/deletes
 ```
 
+## Versioning
+
+Semantic versioning. Within `1.x`:
+
+- The interfaces under `Security/`, `Resolver/`, `Tenant/` and `Isolation/` are
+  what you implement or type against — breaking them means a major version.
+- Classes marked `@internal`, and the isolation strategies' `activate()` /
+  `deactivate()`, are not public API. Call `TenantContext::runFor()` instead.
+- Adding a config key with a safe default, or a new resolver or strategy, is a
+  minor release.
+
+Supported: PHP 8.3–8.5, Symfony 7.4 (LTS) and 8.x, Doctrine ORM 3.x. Every
+combination runs in CI, including a lowest-dependency lane.
+
 ## Development
 
 ```bash
@@ -482,3 +637,12 @@ composer install
 vendor/bin/phpunit
 vendor/bin/phpstan analyse
 ```
+
+The `tests/Security/` suite is the point of the project: it pins down the
+cross-tenant leaks, and each control was verified by mutation — breaking the
+control on purpose and confirming the tests fail. If you change one of them,
+check the tests still fail without it.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

@@ -2,7 +2,21 @@
     "name": "saifulferoz/multi-tenancy-bundle",
     "description": "Multi-tenancy for Symfony: pluggable isolation strategies with tenant-safe defaults.",
     "type": "symfony-bundle",
+    "keywords": [
+        "symfony",
+        "multi-tenancy",
+        "multitenant",
+        "saas",
+        "doctrine",
+        "tenant",
+        "isolation"
+    ],
     "license": "MIT",
+    "authors": [
+        {
+            "name": "Saiful Islam Feroz"
+        }
+    ],
     "require": {
         "php": ">=8.3",
         "doctrine/dbal": "^4.0",
@@ -24,6 +38,11 @@
         "symfony/security-bundle": "^7.4 || ^8.0",
         "symfony/messenger": "^7.4 || ^8.0"
     },
+    "suggest": {
+        "doctrine/migrations": "To fan schema migrations across tenants with tenant:each",
+        "symfony/security-bundle": "For per-tenant authentication and authorization",
+        "symfony/messenger": "To propagate the active tenant into async message handlers"
+    },
     "autoload": {
         "psr-4": {
             "Feroz\\MultiTenancyBundle\\": "src/"
@@ -37,10 +56,5 @@
     "config": {
         "sort-packages": true
     },
-    "minimum-stability": "stable",
-    "suggest": {
-        "doctrine/migrations": "To fan schema migrations across tenants with tenant:each",
-        "symfony/security-bundle": "For per-tenant authentication and authorization",
-        "symfony/messenger": "To propagate the active tenant into async message handlers"
-    }
+    "minimum-stability": "stable"
 }

@@ -1,0 +1,16 @@
+# Keep dist archives to what an application actually needs at runtime.
+# The design documents are valuable, but they are for people reading the
+# repository, not for every `composer require` of this package.
+
+/.github            export-ignore
+/.idea              export-ignore
+/tests              export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/phpunit.xml.dist   export-ignore
+/phpstan.dist.neon  export-ignore
+/PLAN.md            export-ignore
+/PHASE-2-3-CONTRACTS.md  export-ignore
+/PHASE-4-CONTRACTS.md    export-ignore
+/PHASE-5-AUTH-CONTRACTS.md export-ignore
+/PHASE-6-API-CONTRACTS.md  export-ignore
