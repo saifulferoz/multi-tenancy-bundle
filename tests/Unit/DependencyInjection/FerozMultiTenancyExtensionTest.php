@@ -15,7 +15,11 @@ use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
+use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
+use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
+use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantEntity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -171,6 +175,59 @@ final class FerozMultiTenancyExtensionTest extends TestCase
                 'explicit' => ['enabled' => false],
             ],
         ], compile: true);
+    }
+
+    public function testDefaultsToTheInMemoryRegistry(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertSame(
+            InMemoryTenantRegistry::class,
+            (string) $container->getAlias(TenantRegistryInterface::class),
+        );
+    }
+
+    public function testDoctrineRegistryIsUsedWhenAnEntityIsConfigured(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'registry' => ['entity' => TenantEntity::class],
+        ]);
+
+        self::assertSame(
+            DoctrineTenantRegistry::class,
+            (string) $container->getAlias(TenantRegistryInterface::class),
+        );
+        self::assertSame(
+            TenantEntity::class,
+            $container->getDefinition(DoctrineTenantRegistry::class)->getArgument(1),
+        );
+    }
+
+    /**
+     * A typo in the entity class must fail the build, not the first request
+     * that happens to resolve a tenant.
+     */
+    public function testUnknownRegistryEntityIsRejected(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('does not exist');
+
+        $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'registry' => ['entity' => 'App\\Entity\\Nope'],
+        ]);
+    }
+
+    public function testRegistryEntityMustImplementTenantInterface(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('must implement');
+
+        $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'registry' => ['entity' => \stdClass::class],
+        ]);
     }
 
     public function testContainerCompiles(): void

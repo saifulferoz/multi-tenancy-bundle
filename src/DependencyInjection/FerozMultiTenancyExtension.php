@@ -16,10 +16,12 @@ use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\TenantResolverChain;
+use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
+use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -50,6 +52,7 @@ final class FerozMultiTenancyExtension extends Extension
         /** @var array{
          *     strategy: string,
          *     unmarked_entities: string,
+         *     registry: array{entity: string|null, identifier_field: string},
          *     resolvers: array{
          *         subdomain: array{enabled: bool, base_domain: string|null},
          *         header: array{enabled: bool, name: string},
@@ -66,7 +69,11 @@ final class FerozMultiTenancyExtension extends Extension
     }
 
     /**
-     * @param array{unmarked_entities: string, doctrine: array{filter_name: string, write_protection: bool}} $config
+     * @param array{
+     *     unmarked_entities: string,
+     *     registry: array{entity: string|null, identifier_field: string},
+     *     doctrine: array{filter_name: string, write_protection: bool}
+     * } $config
      */
     private function registerCore(ContainerBuilder $container, array $config): void
     {
@@ -77,10 +84,7 @@ final class FerozMultiTenancyExtension extends Extension
             ]),
         );
 
-        // A default in-memory registry so the bundle boots out of the box.
-        // Applications override this alias with a Doctrine-backed registry.
-        $container->setDefinition(InMemoryTenantRegistry::class, new Definition(InMemoryTenantRegistry::class, [[]]));
-        $container->setAlias(TenantRegistryInterface::class, InMemoryTenantRegistry::class);
+        $this->registerTenantRegistry($container, $config['registry']);
 
         $chain = new Definition(TenantResolverChain::class, [
             // Tagged services are injected in descending priority order.
@@ -125,6 +129,53 @@ final class FerozMultiTenancyExtension extends Extension
             $writeListener->addTag('doctrine.event_listener', ['event' => 'onFlush']);
             $container->setDefinition(TenantWriteListener::class, $writeListener);
         }
+    }
+
+    /**
+     * @param array{entity: string|null, identifier_field: string} $registry
+     */
+    private function registerTenantRegistry(ContainerBuilder $container, array $registry): void
+    {
+        if (null === $registry['entity']) {
+            // Empty in-memory registry so the bundle boots out of the box.
+            // Nothing resolves until an entity is configured or this alias is
+            // overridden, which fails closed rather than open.
+            $container->setDefinition(
+                InMemoryTenantRegistry::class,
+                new Definition(InMemoryTenantRegistry::class, [[]]),
+            );
+            $container->setAlias(TenantRegistryInterface::class, InMemoryTenantRegistry::class);
+
+            return;
+        }
+
+        $entity = $registry['entity'];
+
+        // Fail at build time rather than on the first request that resolves.
+        if (!class_exists($entity)) {
+            throw new InvalidConfigurationException(sprintf(
+                'multi_tenancy.registry.entity "%s" does not exist.',
+                $entity,
+            ));
+        }
+
+        if (!is_a($entity, TenantInterface::class, allow_string: true)) {
+            throw new InvalidConfigurationException(sprintf(
+                'multi_tenancy.registry.entity "%s" must implement %s.',
+                $entity,
+                TenantInterface::class,
+            ));
+        }
+
+        $container->setDefinition(
+            DoctrineTenantRegistry::class,
+            new Definition(DoctrineTenantRegistry::class, [
+                new Reference('doctrine.orm.entity_manager'),
+                $entity,
+                $registry['identifier_field'],
+            ]),
+        );
+        $container->setAlias(TenantRegistryInterface::class, DoctrineTenantRegistry::class);
     }
 
     /**

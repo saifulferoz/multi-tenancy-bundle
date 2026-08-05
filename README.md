@@ -34,6 +34,8 @@ return [
 # config/packages/multi_tenancy.yaml
 multi_tenancy:
     strategy: discriminator
+    registry:
+        entity: App\Entity\Tenant
     resolvers:
         subdomain:
             base_domain: app.example.com
@@ -42,6 +44,42 @@ multi_tenancy:
 `base_domain` is required. The tenant label is found by stripping this suffix;
 guessing it by counting dots breaks on multi-label suffixes such as `co.uk` and
 on staging hosts like `acme.staging.app.example.com`.
+
+## The tenant entity
+
+```php
+use Feroz\MultiTenancyBundle\Doctrine\Attribute\TenantShared;
+use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
+
+#[ORM\Entity]
+#[TenantShared]                       // required, see below
+class Tenant implements TenantInterface
+{
+    #[ORM\Id, ORM\Column]
+    public int $id;
+
+    #[ORM\Column(unique: true)]
+    public string $identifier;        // the subdomain label
+
+    #[ORM\Column]
+    public bool $active = true;
+
+    public function getId(): string|int { return $this->id; }
+    public function getIdentifier(): string { return $this->identifier; }
+    public function isActive(): bool { return $this->active; }
+}
+```
+
+The tenant entity **must** be `#[TenantShared]`. It is looked up before a tenant
+is known, so filtering it by tenant would be circular and would resolve nothing.
+
+Lookups are memoised per request, since resolution runs on every request.
+`EntityManager::clear()` during a tenant switch detaches those instances — they
+stay readable, which is all resolution needs, but **treat them as read-only**:
+mutating a detached entity and flushing silently discards the change.
+
+Leave `registry.entity` unset to get an empty in-memory registry (nothing
+resolves), or override the `TenantRegistryInterface` alias with your own.
 
 ## Marking entities
 
@@ -138,6 +176,9 @@ this down; the tests were verified by mutation — disabling the clear fails the
 multi_tenancy:
     strategy: discriminator          # discriminator | none
     unmarked_entities: strict        # strict | allow
+    registry:
+        entity: ~                    # Doctrine entity implementing TenantInterface
+        identifier_field: identifier
     resolvers:
         explicit:
             enabled: true            # --tenant, Messenger stamps, tests

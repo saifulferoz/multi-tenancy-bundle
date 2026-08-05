@@ -31,6 +31,20 @@ final class Configuration implements ConfigurationInterface
                     ->defaultValue(UnmarkedEntityPolicy::Strict->value)
                     ->info('strict: an entity with neither #[TenantAware] nor #[TenantShared] is a configuration error.')
                 ->end()
+                ->arrayNode('registry')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->scalarNode('entity')
+                            ->defaultNull()
+                            ->info(
+                                'Doctrine entity implementing TenantInterface. It must be #[TenantShared]: '
+                                .'it is looked up before a tenant is known. Defaults to an empty in-memory '
+                                .'registry when unset.'
+                            )
+                        ->end()
+                        ->scalarNode('identifier_field')->defaultValue('identifier')->end()
+                    ->end()
+                ->end()
                 ->arrayNode('resolvers')
                     ->addDefaultsIfNotSet()
                     ->children()
