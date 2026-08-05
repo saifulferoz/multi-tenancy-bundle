@@ -292,8 +292,8 @@ Each phase ends green and useful on its own.
 | 6a | **API: token-claim resolution + mismatch listener** | ✅ `50695c9` |
 | 6b | Serialization leak guard, tenant-safe pagination, cross-tenant tokens | ❌ not built |
 | 5c | Per-tenant SSO (OIDC/SAML) behind an adapter | ❌ not built |
-| 7 | Messenger propagation | ✅ `1e4a0f2` |
-| 7b | Cache key prefixing | ✅ `d325844` |
+| 7 | Messenger propagation | ✅ shipped |
+| 7b | Cache key prefixing | ✅ shipped |
 | 8 | Schema-per-tenant (Postgres) | ❌ not built |
 | 9 | CI matrix, docs, `1.0.0` | ❌ not built |
 
