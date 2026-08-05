@@ -294,8 +294,10 @@ Each phase ends green and useful on its own.
 | 5c | Per-tenant SSO (OIDC/SAML) behind an adapter | ❌ not built |
 | 7 | Messenger propagation | ✅ shipped |
 | 7b | Cache key prefixing | ✅ shipped |
+| 7c | `tenant:schema:audit` | ✅ shipped |
 | 8 | Schema-per-tenant (Postgres) | ❌ not built |
-| 9 | CI matrix, docs, `1.0.0` | ❌ not built |
+| 9a | CI matrix | ✅ shipped |
+| 9b | Docs, `1.0.0` | ❌ not built |
 
 **5a and 6a could not be deferred** — without them the bundle would ship a
 cross-tenant account takeover (§5) and a confused-deputy API (§6) by default.
@@ -312,12 +314,9 @@ for was not built.
 
 Ranked by what a user would actually hit:
 
-1. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
-   should be `UNIQUE(tenant_id, slug)`, which surfaces only when two tenants pick
-   the same slug.
-2. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
+1. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
    tenants on one connection generate wrong SQL with no error.
-3. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+2. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
 
 **Resolved:** the CI matrix now runs PHP 8.3/8.4/8.5 x Symfony 7.4/8.0 plus a
 lowest-dependency lane, so the `composer.json` support range is verified rather

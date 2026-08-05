@@ -32,11 +32,13 @@ the documentation.
 | API (stateless) auth | done |
 | Messenger tenant propagation | done |
 | Cache key prefixing | done |
+| Schema audit command | done |
 | Per-tenant SSO (OIDC/SAML) | planned |
 
-**Not yet built, in rough order of risk** — see [PLAN.md §8.1](PLAN.md):
-`tenant:schema:audit` (catches `UNIQUE(slug)` that should be
-`UNIQUE(tenant_id, slug)`) and heterogeneous platform detection.
+**Not yet built** — see [PLAN.md §8.1](PLAN.md): heterogeneous platform
+detection (MySQL and PostgreSQL tenants on one connection generate SQL for the
+wrong platform, undetected), then the additive items — serialization leak guard,
+per-tenant SSO, schema-per-tenant isolation.
 
 ## Installation
 
@@ -359,6 +361,31 @@ $bus->dispatch(new Envelope($message, [new TenantStamp('acme')]));
 bin/console tenant:list
 ```
 
+`tenant:schema:audit` reports schema-level tenancy problems the runtime filter
+cannot catch:
+
+```bash
+bin/console tenant:schema:audit
+```
+
+The filter constrains *reads*; it says nothing about whether the schema lets two
+tenants collide. The classic case is `UNIQUE(slug)` on a tenant-aware entity —
+correct for every query, and fine right up until a second tenant picks a slug the
+first already used, at which point that tenant simply cannot save.
+
+It reports as errors:
+
+- a globally unique field or unique constraint on a `#[TenantAware]` entity that
+  omits the tenant column
+- a `#[TenantShared]` entity holding an association to tenant-owned data, which
+  means the "global" row belongs to one tenant and is reachable from all others
+- a `#[TenantAware]` entity whose tenant field is not mapped
+- an entity carrying neither attribute
+
+Exit code is non-zero when errors are found, so it drops straight into CI. It
+reads ORM mapping metadata rather than a live database, so no provisioned schema
+is needed. `--strict` also fails on warnings.
+
 `tenant:each` runs any console command once per tenant, inside that tenant's
 scope:
 
@@ -395,7 +422,7 @@ Three behaviours are deliberate:
   ORM, or scope such queries by hand.
 - **Unique constraints must include the tenant column.** A `UNIQUE(slug)` that
   should be `UNIQUE(tenant_id, slug)` breaks the first time two tenants pick the
-  same slug.
+  same slug. `tenant:schema:audit` finds these.
 - **Cross-tenant foreign keys surface as `EntityNotFoundException`** when the
   association is touched, far from the cause.
 - **The header resolver is disabled by default.** A client-supplied header

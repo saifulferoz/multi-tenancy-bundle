@@ -8,7 +8,9 @@ use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
 use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
 use Feroz\MultiTenancyBundle\Command\TenantEachCommand;
 use Feroz\MultiTenancyBundle\Command\TenantListCommand;
+use Feroz\MultiTenancyBundle\Command\TenantSchemaAuditCommand;
 use Feroz\MultiTenancyBundle\Command\TenantRunner;
+use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
@@ -344,6 +346,20 @@ final class FerozMultiTenancyExtension extends Extension
         ]);
         $each->addTag('console.command');
         $container->setDefinition(TenantEachCommand::class, $each);
+
+        $container->setDefinition(
+            TenantSchemaAuditor::class,
+            new Definition(TenantSchemaAuditor::class, [
+                new Reference('doctrine.orm.entity_manager'),
+                new Reference(TenantMetadataRegistry::class),
+            ]),
+        );
+
+        $audit = new Definition(TenantSchemaAuditCommand::class, [
+            new Reference(TenantSchemaAuditor::class),
+        ]);
+        $audit->addTag('console.command');
+        $container->setDefinition(TenantSchemaAuditCommand::class, $audit);
     }
 
     /**

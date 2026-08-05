@@ -6,9 +6,11 @@ namespace Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection;
 
 use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
 use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
+use Feroz\MultiTenancyBundle\Command\TenantSchemaAuditCommand;
 use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantFilterPass;
 use Feroz\MultiTenancyBundle\DependencyInjection\FerozMultiTenancyExtension;
 use Feroz\MultiTenancyBundle\DependencyInjection\MultiTenancyTags;
+use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
@@ -363,6 +365,16 @@ final class FerozMultiTenancyExtensionTest extends TestCase
 
         self::assertSame(HeaderPolicy::Reject, $definition->getArgument(3));
         self::assertTrue($definition->getArgument(5), 'tokens without a tenant claim are rejected by default');
+    }
+
+    public function testSchemaAuditCommandIsRegistered(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertTrue($container->hasDefinition(TenantSchemaAuditor::class));
+        self::assertTrue(
+            $container->getDefinition(TenantSchemaAuditCommand::class)->hasTag('console.command'),
+        );
     }
 
     public function testCacheIsDisabledByDefault(): void
