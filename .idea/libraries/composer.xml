@@ -1,0 +1,77 @@
+<component name="libraryTable">
+  <library name="composer">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-40c18e695bcb991a93f92011f1ea8761.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-400c8b788b204393c2a9de09f2c57acf.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-f40438179a78ceb53efe0c17e4a43671.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-7c4b30c34b157ad13a83d1fda34b1eab.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-91eef74f581e7820034d77cc2ff9b6d6.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-4c078a7963ba4ca1ac5bc484e09dc32f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-997574bd9b432c04cc1e9ee4343e543a.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-54d5946029443b77f30f8edc8931dff1.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-f5dd68f82695c930921ccadbe65bde9f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-5d3935d24465fcebc2af4a0c4413eeba.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-05ae080704eea8fa5fb3b2749b48fd35.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-24da9e363e8f566b36e47b67044ab1ad.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-491211a34243350efeb68f5d25e4d8fc.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-e2b4f84310ad789b7efb7db01fea2524.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-56b50c5715e03cbee5a76fe6735b7d88.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-6e99d777c771c927d6e002a87fff6229.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-d1796a67d0805c4c24512ee0f638c8f9.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-593a6a92c30b0609998fedee134dfd1f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-6c02d776d2f3382b278dff44a7d8ed0a.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-3529b9b0a7adf1e35097ce450ee241fe.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-b82818ee87b41c1dd915c96d84bb6bbb.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-7751547a10b1cd20deace08d803753e8.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-026050ed6d2bf3ef9b7d234689b8b234.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-3ba9e096f4ac8152ff23265bf309872c.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-97631bae0ee20240b874362960a9a760.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-a0fcdb9de435be0d6fadc161dca7dd19.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-0e4798c519249bf805d865c3a69118a6.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-315c171e2d0793eb9b04a5f26de9e007.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-aa8127e61b20ab480179eaf0f816bdef.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-b51a2241e0a44b7cd80683219b56c560.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-c0b41505272f23ab1de81c923464550b.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-4165eac29654e60c2a39628e941ed0c5.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-afd4f35952fa492b232b727fb3e2c3da.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-594e34a9db97f464874583eaa4429c8c.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-b3f46aa578a4dba140dc1a68bb139154.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-859de2b8a42110c7438a9d9f97b104da.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-cb8ca788dda910f2e1e4b77ec64be1d5.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-def585b02263f3a19bf39ee6d8268a82.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-ce20d8ff8c9f2325a4a6fe2e62b2072a.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-84fce5eedcbfa9501d1a04b3a54135ea.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-39f10cdf8c0c928b7b83fcfa4c9f3ffb.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-c462968ad8286cb4a28d88708804e2f4.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-0f97465c8a70549bd443a47605285030.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-d05330fede234053cd56af843ed4775b.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-124f7355ccfd9f930785d312d9503188.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-a70f69b2ac11a0c46eb6a2d2fedcb323.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-98dac789b01b09c7736d4e22c1a5fda2.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-4ace3639eaf3ceae4131fd8ccddd4767.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-d92fc2004eeddf95dffe08c72ee5eb47.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-61cb58fe86631ce13b23d5d40e5d5444.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-2ac83f43efbf3333d5f5b4c692904b79.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-1cd5eef61946e9e9daa9b13db021096f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-0dad0e345583d7540c636268e142cc5f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-d61ee847146337f2995d3762ed8cd565.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-6c6d3dd2e192b7ed7f47e8241c1e2563.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-e1a719f9639875d12d2246e8ccf5dd40.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-69d2515b213153c3d7b6d1131e255f80.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-565409eb32ea203fe842a70ef82de992.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-98293bf478d8126676b2ce3101daf7d1.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-ba3d5b5e78af3c6de4624c6381202de0.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-f7dd765d28620a9ea2c50dd91a3bff2a.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-8ba1a1017703eeebbbcc1fe9001364f5.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-06784f4b9269af6a97636c98b4546fb3.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-6cd51be5c78444299685589197b8920f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-d47ba3433bb5e7e2c1fb94fc778d45a2.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-46dde1eab980da2d653a70637605c0f6.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-dfe9eccebd5cced3de9a7e868cd2f09f.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-90e1ea19aa19115b777a23e9baff38f9.zip!/" />
+      <root url="jar://$PROJECT_DIR$/vendor/composer/tmp-8524d2e96ce56da89358cb2ffc4af963.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>
