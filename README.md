@@ -33,12 +33,12 @@ the documentation.
 | Messenger tenant propagation | done |
 | Cache key prefixing | done |
 | Schema audit command | done |
+| Heterogeneous platform detection | done |
 | Per-tenant SSO (OIDC/SAML) | planned |
 
-**Not yet built** — see [PLAN.md §8.1](PLAN.md): heterogeneous platform
-detection (MySQL and PostgreSQL tenants on one connection generate SQL for the
-wrong platform, undetected), then the additive items — serialization leak guard,
-per-tenant SSO, schema-per-tenant isolation.
+**Not yet built** — see [PLAN.md §8.1](PLAN.md): serialization leak guard,
+per-tenant SSO (OIDC/SAML), schema-per-tenant isolation, API response envelope.
+These are additive features; the known silent-failure modes are closed.
 
 ## Installation
 
@@ -218,6 +218,11 @@ every `close()`, so a pool wrapped around the `Connection` would hold nothing.
 **Switching is refused while a transaction is open.** DBAL's `close()` discards
 an in-flight transaction and resets the nesting level without raising anything,
 so the writes would vanish silently.
+
+**All tenants must be on one database platform.** DBAL caches the platform on
+first use and never re-derives it, so a tenant on a different engine would get
+SQL built for the first one's platform — silently, since SQLite accepts MySQL's
+backtick quoting. A mismatched tenant is rejected rather than served.
 
 Note that swapping the database does **not** isolate on its own — see below.
 

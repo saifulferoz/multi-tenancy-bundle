@@ -314,9 +314,10 @@ for was not built.
 
 Ranked by what a user would actually hit:
 
-1. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
-   tenants on one connection generate wrong SQL with no error.
-2. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+1. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+
+Every silent-failure mode originally listed here is now closed. What remains is
+feature work rather than correctness gaps.
 
 **Resolved:** the CI matrix now runs PHP 8.3/8.4/8.5 x Symfony 7.4/8.0 plus a
 lowest-dependency lane, so the `composer.json` support range is verified rather
@@ -338,6 +339,7 @@ the point: every one of these was caught by building or testing, not by review.
 | 7 | Decorate the DBAL driver through DI | DoctrineBundle builds it from a class name, not a service. Middleware is the only seam |
 | 8 | `>=8.2` | Typed class constants are 8.3+. Install on 8.2 would parse-error |
 | 9 | `TenantMigrateCommand` + `TenantCreateCommand` | One generic `tenant:each`, so `doctrine/migrations` stays optional |
+| 10 | A platform mismatch would fail loudly enough to skip detecting | **False.** SQLite silently accepts MySQL's backtick quoting, and the cached platform is never re-derived — so it is quietly wrong, and is now detected |
 
 Items 1–5 are the substantive ones, and four of the five are cases where the
 plan would have shipped something that *looked* correct: a filter that filters
