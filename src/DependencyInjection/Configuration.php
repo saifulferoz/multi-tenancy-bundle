@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Feroz\MultiTenancyBundle\DependencyInjection;
+
+use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
+use Symfony\Component\Config\Definition\Builder\TreeBuilder;
+use Symfony\Component\Config\Definition\ConfigurationInterface;
+
+final class Configuration implements ConfigurationInterface
+{
+    public const string ROOT = 'multi_tenancy';
+
+    public function getConfigTreeBuilder(): TreeBuilder
+    {
+        $treeBuilder = new TreeBuilder(self::ROOT);
+
+        $treeBuilder->getRootNode()
+            ->children()
+                ->enumNode('strategy')
+                    ->values(['discriminator', 'none'])
+                    ->defaultValue('discriminator')
+                    ->info('Isolation strategy. Multi-database and schema-per-tenant arrive in later phases.')
+                ->end()
+                ->enumNode('unmarked_entities')
+                    ->values(array_map(
+                        static fn (UnmarkedEntityPolicy $p): string => $p->value,
+                        UnmarkedEntityPolicy::cases(),
+                    ))
+                    ->defaultValue(UnmarkedEntityPolicy::Strict->value)
+                    ->info('strict: an entity with neither #[TenantAware] nor #[TenantShared] is a configuration error.')
+                ->end()
+                ->arrayNode('resolvers')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->arrayNode('subdomain')
+                            ->canBeDisabled()
+                            ->children()
+                                ->scalarNode('base_domain')
+                                    ->defaultNull()
+                                    ->info('e.g. app.example.com. Required when this resolver is enabled.')
+                                ->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('header')
+                            // Disabled by default: a client-supplied header naming
+                            // the tenant is a one-header privilege escalation
+                            // unless stripped at the edge proxy.
+                            ->canBeEnabled()
+                            ->children()
+                                ->scalarNode('name')->defaultValue('X-Tenant-Id')->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('explicit')
+                            ->canBeDisabled()
+                            ->info('Resolves --tenant on the console and explicit test/Messenger contexts.')
+                        ->end()
+                    ->end()
+                ->end()
+                ->arrayNode('doctrine')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->scalarNode('filter_name')->defaultValue('tenant')->end()
+                        ->booleanNode('write_protection')
+                            ->defaultTrue()
+                            ->info('Rejects inserts, updates and deletions that cross tenants. Disable at your peril.')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end()
+        ;
+
+        return $treeBuilder;
+    }
+}

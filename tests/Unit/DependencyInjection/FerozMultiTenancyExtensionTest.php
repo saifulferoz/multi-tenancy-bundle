@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection;
+
+use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantFilterPass;
+use Feroz\MultiTenancyBundle\DependencyInjection\FerozMultiTenancyExtension;
+use Feroz\MultiTenancyBundle\DependencyInjection\MultiTenancyTags;
+use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
+use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
+use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
+use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
+use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
+use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
+use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
+
+#[CoversClass(FerozMultiTenancyExtension::class)]
+#[CoversClass(TenantFilterPass::class)]
+final class FerozMultiTenancyExtensionTest extends TestCase
+{
+    /**
+     * @param array<array-key, mixed> $config
+     */
+    private function build(array $config = [], bool $compile = false): ContainerBuilder
+    {
+        $container = new ContainerBuilder();
+        // Stand in for DoctrineBundle, which is not booted in a unit test.
+        $container->setDefinition('doctrine.orm.entity_manager', new Definition(\stdClass::class));
+
+        (new FerozMultiTenancyExtension())->load([$config], $container);
+
+        if ($compile) {
+            $container->addCompilerPass(new TenantFilterPass());
+            $container->compile();
+        }
+
+        return $container;
+    }
+
+    public function testRegistersCoreServicesWithDefaults(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertTrue($container->hasDefinition(TenantMetadataRegistry::class));
+        self::assertTrue($container->hasAlias(TenantContextInterface::class));
+        self::assertTrue($container->hasAlias(TenantIsolationStrategyInterface::class));
+    }
+
+    public function testDiscriminatorIsTheDefaultStrategy(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertSame(
+            DiscriminatorIsolationStrategy::class,
+            (string) $container->getAlias(TenantIsolationStrategyInterface::class),
+        );
+    }
+
+    public function testStrategyCanBeDisabled(): void
+    {
+        $container = $this->build([
+            'strategy' => 'none',
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+        ]);
+
+        self::assertSame(
+            NullIsolationStrategy::class,
+            (string) $container->getAlias(TenantIsolationStrategyInterface::class),
+        );
+    }
+
+    /**
+     * The header resolver is a one-header privilege escalation unless stripped
+     * at the edge, so it must never be on unless asked for.
+     */
+    public function testHeaderResolverIsDisabledByDefault(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertFalse($container->hasDefinition(HeaderTenantResolver::class));
+    }
+
+    public function testHeaderResolverCanBeEnabled(): void
+    {
+        $container = $this->build([
+            'resolvers' => [
+                'subdomain' => ['base_domain' => 'app.example.com'],
+                'header' => ['enabled' => true, 'name' => 'X-Acme-Tenant'],
+            ],
+        ]);
+
+        self::assertTrue($container->hasDefinition(HeaderTenantResolver::class));
+        self::assertSame(
+            'X-Acme-Tenant',
+            $container->getDefinition(HeaderTenantResolver::class)->getArgument(1),
+        );
+    }
+
+    /**
+     * Guessing the tenant label by counting dots breaks on multi-label public
+     * suffixes, so the suffix must be configured explicitly.
+     */
+    public function testSubdomainResolverRequiresABaseDomain(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->build();
+    }
+
+    public function testSubdomainResolverCanBeDisabledEntirely(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['enabled' => false]]]);
+
+        self::assertFalse($container->hasDefinition(SubdomainTenantResolver::class));
+        self::assertTrue($container->hasDefinition(ExplicitTenantResolver::class));
+    }
+
+    public function testResolverPrioritiesPlaceExplicitAboveSubdomain(): void
+    {
+        $container = $this->build([
+            'resolvers' => [
+                'subdomain' => ['base_domain' => 'app.example.com'],
+                'header' => ['enabled' => true],
+            ],
+        ]);
+
+        $priority = static fn (string $id): int => $container->getDefinition($id)
+            ->getTag(MultiTenancyTags::RESOLVER)[0]['priority'];
+
+        self::assertGreaterThan($priority(HeaderTenantResolver::class), $priority(ExplicitTenantResolver::class));
+        self::assertGreaterThan($priority(SubdomainTenantResolver::class), $priority(HeaderTenantResolver::class));
+    }
+
+    public function testWriteProtectionIsRegisteredByDefault(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertTrue($container->hasDefinition(TenantWriteListener::class));
+    }
+
+    public function testWriteProtectionCanBeDisabled(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'doctrine' => ['write_protection' => false],
+        ]);
+
+        self::assertFalse($container->hasDefinition(TenantWriteListener::class));
+    }
+
+    /**
+     * A chain with no resolvers resolves nothing on every request. Better to
+     * fail the build than to fail closed confusingly at runtime.
+     */
+    public function testCompilationFailsWhenNoResolversAreRegistered(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('No tenant resolvers are registered');
+
+        $this->build([
+            'resolvers' => [
+                'subdomain' => ['enabled' => false],
+                'explicit' => ['enabled' => false],
+            ],
+        ], compile: true);
+    }
+
+    public function testContainerCompiles(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+        ], compile: true);
+
+        self::assertTrue($container->isCompiled());
+    }
+}

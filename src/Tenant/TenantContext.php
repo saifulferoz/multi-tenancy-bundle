@@ -24,7 +24,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * clear() is therefore a security control, not an optimisation, and it lives
  * here rather than in the strategies so the ordering is written and tested once.
  */
-final class TenantContext implements TenantContextInterface
+final class TenantContext implements TenantContextInterface, RequestScopedTenantContextInterface
 {
     /** @var list<TenantInterface> */
     private array $stack = [];
@@ -78,6 +78,32 @@ final class TenantContext implements TenantContextInterface
             if (null !== $previous) {
                 $this->strategy->activate($previous);
             }
+        }
+    }
+
+    public function enter(TenantInterface $tenant): void
+    {
+        if (!$tenant->isActive()) {
+            throw InactiveTenantException::forTenant($tenant);
+        }
+
+        $this->switchTo($tenant, $this->getTenantOrNull());
+    }
+
+    public function leave(): void
+    {
+        if ([] === $this->stack) {
+            return;
+        }
+
+        array_pop($this->stack);
+        $this->strategy->deactivate();
+        $this->clearEntityManager();
+
+        $previous = $this->getTenantOrNull();
+
+        if (null !== $previous) {
+            $this->strategy->activate($previous);
         }
     }
 

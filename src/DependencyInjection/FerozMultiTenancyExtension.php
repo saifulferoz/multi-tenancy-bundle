@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Feroz\MultiTenancyBundle\DependencyInjection;
+
+use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
+use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
+use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
+use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
+use Feroz\MultiTenancyBundle\EventListener\TenantRequestListener;
+use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
+use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
+use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
+use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
+use Feroz\MultiTenancyBundle\Resolver\TenantResolverChain;
+use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
+use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
+use Feroz\MultiTenancyBundle\Tenant\TenantContext;
+use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\HttpKernel\DependencyInjection\Extension;
+
+final class FerozMultiTenancyExtension extends Extension
+{
+    /**
+     * Priorities are ordered so an explicit instruction beats anything inferred
+     * from a request, and the (opt-in) header beats the host.
+     */
+    private const int PRIORITY_EXPLICIT = 300;
+    private const int PRIORITY_HEADER = 200;
+    private const int PRIORITY_SUBDOMAIN = 100;
+
+    public function getAlias(): string
+    {
+        return Configuration::ROOT;
+    }
+
+    /**
+     * @param array<array-key, mixed> $configs
+     */
+    public function load(array $configs, ContainerBuilder $container): void
+    {
+        /** @var array{
+         *     strategy: string,
+         *     unmarked_entities: string,
+         *     resolvers: array{
+         *         subdomain: array{enabled: bool, base_domain: string|null},
+         *         header: array{enabled: bool, name: string},
+         *         explicit: array{enabled: bool}
+         *     },
+         *     doctrine: array{filter_name: string, write_protection: bool}
+         * } $config
+         */
+        $config = $this->processConfiguration(new Configuration(), $configs);
+
+        $this->registerCore($container, $config);
+        $this->registerResolvers($container, $config['resolvers']);
+        $this->registerIsolation($container, $config);
+    }
+
+    /**
+     * @param array{unmarked_entities: string, doctrine: array{filter_name: string, write_protection: bool}} $config
+     */
+    private function registerCore(ContainerBuilder $container, array $config): void
+    {
+        $container->setDefinition(
+            TenantMetadataRegistry::class,
+            new Definition(TenantMetadataRegistry::class, [
+                UnmarkedEntityPolicy::from($config['unmarked_entities']),
+            ]),
+        );
+
+        // A default in-memory registry so the bundle boots out of the box.
+        // Applications override this alias with a Doctrine-backed registry.
+        $container->setDefinition(InMemoryTenantRegistry::class, new Definition(InMemoryTenantRegistry::class, [[]]));
+        $container->setAlias(TenantRegistryInterface::class, InMemoryTenantRegistry::class);
+
+        $chain = new Definition(TenantResolverChain::class, [
+            // Tagged services are injected in descending priority order.
+            new TaggedIteratorArgument(MultiTenancyTags::RESOLVER),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $container->setDefinition(TenantResolverChain::class, $chain);
+
+        $container->setDefinition(
+            TenantContext::class,
+            new Definition(TenantContext::class, [
+                new Reference(TenantIsolationStrategyInterface::class),
+                new Reference('doctrine.orm.entity_manager', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+            ]),
+        );
+        $container->setAlias(TenantContextInterface::class, TenantContext::class);
+
+        $listener = new Definition(TenantRequestListener::class, [
+            new Reference(TenantResolverChain::class),
+            new Reference(TenantContext::class),
+        ]);
+        // Priority 24: after RouterListener (32), before the firewall (8), so
+        // the tenant is established before security reloads the user.
+        $listener->addTag('kernel.event_listener', [
+            'event' => 'kernel.request',
+            'method' => 'onKernelRequest',
+            'priority' => 24,
+        ]);
+        $listener->addTag('kernel.event_listener', [
+            'event' => 'kernel.finish_request',
+            'method' => 'onKernelFinishRequest',
+            'priority' => 0,
+        ]);
+        $container->setDefinition(TenantRequestListener::class, $listener);
+
+        if ($config['doctrine']['write_protection']) {
+            $writeListener = new Definition(TenantWriteListener::class, [
+                new Reference(TenantContextInterface::class),
+                new Reference(TenantMetadataRegistry::class),
+                new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+            ]);
+            $writeListener->addTag('doctrine.event_listener', ['event' => 'onFlush']);
+            $container->setDefinition(TenantWriteListener::class, $writeListener);
+        }
+    }
+
+    /**
+     * @param array{
+     *     subdomain: array{enabled: bool, base_domain: string|null},
+     *     header: array{enabled: bool, name: string},
+     *     explicit: array{enabled: bool}
+     * } $resolvers
+     */
+    private function registerResolvers(ContainerBuilder $container, array $resolvers): void
+    {
+        if ($resolvers['explicit']['enabled']) {
+            $definition = new Definition(ExplicitTenantResolver::class, [
+                new Reference(TenantRegistryInterface::class),
+            ]);
+            $definition->addTag(MultiTenancyTags::RESOLVER, ['priority' => self::PRIORITY_EXPLICIT]);
+            $container->setDefinition(ExplicitTenantResolver::class, $definition);
+        }
+
+        if ($resolvers['header']['enabled']) {
+            $definition = new Definition(HeaderTenantResolver::class, [
+                new Reference(TenantRegistryInterface::class),
+                $resolvers['header']['name'],
+            ]);
+            $definition->addTag(MultiTenancyTags::RESOLVER, ['priority' => self::PRIORITY_HEADER]);
+            $container->setDefinition(HeaderTenantResolver::class, $definition);
+        }
+
+        if ($resolvers['subdomain']['enabled']) {
+            $baseDomain = $resolvers['subdomain']['base_domain'];
+
+            if (null === $baseDomain || '' === $baseDomain) {
+                throw new InvalidConfigurationException(
+                    'multi_tenancy.resolvers.subdomain.base_domain must be set when the subdomain '
+                    .'resolver is enabled: the tenant label is found by stripping this suffix, and '
+                    .'guessing it by counting dots breaks on multi-label suffixes such as co.uk.'
+                );
+            }
+
+            $definition = new Definition(SubdomainTenantResolver::class, [
+                new Reference(TenantRegistryInterface::class),
+                $baseDomain,
+            ]);
+            $definition->addTag(MultiTenancyTags::RESOLVER, ['priority' => self::PRIORITY_SUBDOMAIN]);
+            $container->setDefinition(SubdomainTenantResolver::class, $definition);
+        }
+    }
+
+    /**
+     * @param array{strategy: string, doctrine: array{filter_name: string}} $config
+     */
+    private function registerIsolation(ContainerBuilder $container, array $config): void
+    {
+        if ('discriminator' === $config['strategy']) {
+            $container->setDefinition(
+                DiscriminatorIsolationStrategy::class,
+                new Definition(DiscriminatorIsolationStrategy::class, [
+                    new Reference('doctrine.orm.entity_manager'),
+                    $config['doctrine']['filter_name'],
+                    TenantFilter::PARAMETER,
+                ]),
+            );
+            $container->setAlias(TenantIsolationStrategyInterface::class, DiscriminatorIsolationStrategy::class);
+
+            return;
+        }
+
+        $container->setDefinition(NullIsolationStrategy::class, new Definition(NullIsolationStrategy::class));
+        $container->setAlias(TenantIsolationStrategyInterface::class, NullIsolationStrategy::class);
+    }
+}
