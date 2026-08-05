@@ -14,6 +14,7 @@ use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
+use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
 use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
@@ -360,6 +361,36 @@ final class FerozMultiTenancyExtensionTest extends TestCase
 
         self::assertSame(HeaderPolicy::Reject, $definition->getArgument(3));
         self::assertTrue($definition->getArgument(5), 'tokens without a tenant claim are rejected by default');
+    }
+
+    public function testMessengerIsDisabledByDefault(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertFalse($container->hasDefinition(TenantMiddleware::class));
+    }
+
+    public function testMessengerRegistersTaggedMiddleware(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'messenger' => ['enabled' => true],
+        ]);
+
+        $definition = $container->getDefinition(TenantMiddleware::class);
+
+        self::assertTrue($definition->hasTag('messenger.middleware'));
+        self::assertTrue($definition->getArgument(2), 'unstamped messages are refused by default');
+    }
+
+    public function testMessengerStampRequirementCanBeRelaxed(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'messenger' => ['enabled' => true, 'require_stamp' => false],
+        ]);
+
+        self::assertFalse($container->getDefinition(TenantMiddleware::class)->getArgument(2));
     }
 
     public function testContainerCompiles(): void

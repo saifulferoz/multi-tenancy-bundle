@@ -93,6 +93,23 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                     ->end()
                 ->end()
+                ->arrayNode('messenger')
+                    ->addDefaultsIfNotSet()
+                    ->info('Requires symfony/messenger.')
+                    ->children()
+                        ->booleanNode('enabled')
+                            ->defaultFalse()
+                            ->info('Stamps the tenant on dispatch and re-establishes it on consumption.')
+                        ->end()
+                        ->booleanNode('require_stamp')
+                            ->defaultTrue()
+                            ->info(
+                                'Refuse messages that arrive with no tenant stamp. Disabling this lets '
+                                .'handlers run with no tenant, which fails closed at the first data access.'
+                            )
+                        ->end()
+                    ->end()
+                ->end()
                 ->arrayNode('security')
                     ->addDefaultsIfNotSet()
                     ->info('Requires symfony/security-bundle.')

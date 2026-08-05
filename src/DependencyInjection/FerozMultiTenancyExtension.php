@@ -18,6 +18,7 @@ use Feroz\MultiTenancyBundle\Isolation\Database\TenantDsnResolver;
 use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
+use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
 use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
@@ -41,6 +42,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\DependencyInjection\Extension;
+use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 final class FerozMultiTenancyExtension extends Extension
@@ -73,6 +75,7 @@ final class FerozMultiTenancyExtension extends Extension
          *         header: array{enabled: bool, name: string},
          *         explicit: array{enabled: bool}
          *     },
+         *     messenger: array{enabled: bool, require_stamp: bool},
          *     security: array{
          *         enabled: bool,
          *         membership_provider: string|null,
@@ -92,6 +95,7 @@ final class FerozMultiTenancyExtension extends Extension
      * @param array{
      *     unmarked_entities: string,
      *     registry: array{entity: string|null, identifier_field: string},
+     *     messenger: array{enabled: bool, require_stamp: bool},
      *     security: array{
      *         enabled: bool,
      *         membership_provider: string|null,
@@ -146,6 +150,7 @@ final class FerozMultiTenancyExtension extends Extension
         $container->setDefinition(TenantRequestListener::class, $listener);
 
         $this->registerCommands($container);
+        $this->registerMessenger($container, $config['messenger']);
         $this->registerSecurity($container, $config['security']);
 
         if ($config['doctrine']['write_protection']) {
@@ -245,6 +250,32 @@ final class FerozMultiTenancyExtension extends Extension
             'priority' => 4,
         ]);
         $container->setDefinition(ApiTenantAssertionListener::class, $listener);
+    }
+
+    /**
+     * @param array{enabled: bool, require_stamp: bool} $messenger
+     */
+    private function registerMessenger(ContainerBuilder $container, array $messenger): void
+    {
+        if (!$messenger['enabled']) {
+            return;
+        }
+
+        if (!interface_exists(MiddlewareInterface::class)) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.messenger.enabled requires symfony/messenger. '
+                .'Run: composer require symfony/messenger'
+            );
+        }
+
+        $middleware = new Definition(TenantMiddleware::class, [
+            new Reference(TenantContextInterface::class),
+            new Reference(TenantRegistryInterface::class),
+            $messenger['require_stamp'],
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $middleware->addTag('messenger.middleware');
+        $container->setDefinition(TenantMiddleware::class, $middleware);
     }
 
     private function registerCommands(ContainerBuilder $container): void

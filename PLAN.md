@@ -264,11 +264,11 @@ homegrown implementations break.
   tenants; `tenant:list` shows the registry. No default selection, unknown
   identifiers abort before any work, and one failing tenant does not abandon the
   rest. Migrations are one use of `tenant:each` rather than a separate command.
-- **Messenger** — ❌ **not implemented.** `TenantStamp` on dispatch plus
-  middleware re-activating the tenant on the consumer side. Without it, async
-  handlers run under whatever tenant the worker last touched. This is the
-  largest remaining correctness gap: an application using Messenger today gets
-  no tenant scoping in its handlers.
+- **Messenger** — ✅ shipped. `TenantStamp` on dispatch, middleware
+  re-establishing the tenant on the consumer side. An unstamped message is
+  refused rather than handled in an arbitrary scope, and the stamp is
+  re-resolved through the registry so a tenant deactivated while the message sat
+  in a queue is rejected.
 - **Cache/session isolation** — ❌ **not implemented.** Cache keys are not
   prefixed with the tenant id, so a shared Redis leaks across tenants. Note the
   session half is partly addressed: `TenantTokenAssertionListener` rejects a
@@ -291,7 +291,8 @@ Each phase ends green and useful on its own.
 | 6a | **API: token-claim resolution + mismatch listener** | ✅ `50695c9` |
 | 6b | Serialization leak guard, tenant-safe pagination, cross-tenant tokens | ❌ not built |
 | 5c | Per-tenant SSO (OIDC/SAML) behind an adapter | ❌ not built |
-| 7 | Messenger + cache prefixing (console shipped in phase 4) | ❌ not built |
+| 7 | Messenger propagation | ✅ `1e4a0f2` |
+| 7b | Cache key prefixing | ❌ not built |
 | 8 | Schema-per-tenant (Postgres) | ❌ not built |
 | 9 | CI matrix, docs, `1.0.0` | ❌ not built |
 
@@ -310,16 +311,13 @@ for was not built.
 
 Ranked by what a user would actually hit:
 
-1. **Messenger tenant propagation** (phase 7) — async handlers currently run
-   under whatever tenant the worker last touched. Silent, and a correctness bug
-   rather than a missing feature.
-2. **Cache key prefixing** (phase 7) — a shared Redis leaks across tenants.
-3. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
+1. **Cache key prefixing** (phase 7) — a shared Redis leaks across tenants.
+2. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
    should be `UNIQUE(tenant_id, slug)`, which surfaces only when two tenants pick
    the same slug.
-4. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
+3. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
    tenants on one connection generate wrong SQL with no error.
-5. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+4. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
 
 **Resolved:** the CI matrix now runs PHP 8.3/8.4/8.5 x Symfony 7.4/8.0 plus a
 lowest-dependency lane, so the `composer.json` support range is verified rather

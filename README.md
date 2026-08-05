@@ -30,12 +30,12 @@ the documentation.
 | Multi-database isolation | done |
 | Per-tenant auth & RBAC | done |
 | API (stateless) auth | done |
+| Messenger tenant propagation | done |
 | Per-tenant SSO (OIDC/SAML) | planned |
 
 **Not yet built, in rough order of risk** — see [PLAN.md §8.1](PLAN.md):
-Messenger tenant propagation (async handlers run under whatever tenant the
-worker last touched), cache key prefixing, `tenant:schema:audit`, and
-heterogeneous platform detection.
+cache key prefixing (a shared Redis leaks across tenants), `tenant:schema:audit`,
+and heterogeneous platform detection.
 
 ## Installation
 
@@ -286,6 +286,41 @@ disagreeing with the claim is a **403** rather than being silently resolved in
 favour of either side. Rejections name no tenant, so the endpoint cannot be used
 to enumerate tenants.
 
+## Messenger
+
+Optional, off by default. Requires `symfony/messenger`.
+
+```yaml
+multi_tenancy:
+    messenger:
+        enabled: true
+```
+
+The middleware stamps the active tenant on dispatch and re-establishes it for
+the duration of the handler on consumption.
+
+**Without it, a handler runs under whatever tenant the worker last touched.**
+That is worse than "no tenant": it is a plausible-looking *wrong* tenant, so the
+handler reads and writes real data belonging to another customer, silently.
+
+Two behaviours worth knowing:
+
+- **A message arriving with no tenant stamp is refused.** Handling it in an
+  arbitrary scope is the failure this exists to prevent. Set
+  `require_stamp: false` if you have handlers that genuinely need no tenant —
+  they then run with none, and fail closed at the first tenant-scoped query.
+- **The stamp holds an identifier, not the tenant object**, and is re-resolved
+  through the registry on consumption. Queues can be hours deep, so a tenant
+  deactivated or removed after dispatch is rejected rather than resurrected from
+  a stale snapshot.
+
+To dispatch deliberately for another tenant — an admin action, say — add the
+stamp yourself; an explicit stamp is never overwritten:
+
+```php
+$bus->dispatch(new Envelope($message, [new TenantStamp('acme')]));
+```
+
 ## Console
 
 ```bash
@@ -356,6 +391,9 @@ multi_tenancy:
         subdomain:
             enabled: true
             base_domain: ~           # required when enabled
+    messenger:
+        enabled: false               # requires symfony/messenger
+        require_stamp: true          # refuse messages with no tenant stamp
     security:
         enabled: false               # requires symfony/security-bundle
         membership_provider: ~       # service id, required when enabled

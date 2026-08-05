@@ -50,6 +50,7 @@ jobs:
           composer require --dev --no-update --no-interaction \
             "symfony/framework-bundle:^${{ matrix.symfony }}" \
             "symfony/security-bundle:^${{ matrix.symfony }}" \
+            "symfony/messenger:^${{ matrix.symfony }}" \
             "symfony/var-exporter:^${{ matrix.symfony }}" \
             "symfony/cache:^${{ matrix.symfony }}"
 
