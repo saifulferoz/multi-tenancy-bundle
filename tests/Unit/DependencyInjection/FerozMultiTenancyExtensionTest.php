@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection;
 
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
 use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantFilterPass;
 use Feroz\MultiTenancyBundle\DependencyInjection\FerozMultiTenancyExtension;
 use Feroz\MultiTenancyBundle\DependencyInjection\MultiTenancyTags;
@@ -361,6 +363,56 @@ final class FerozMultiTenancyExtensionTest extends TestCase
 
         self::assertSame(HeaderPolicy::Reject, $definition->getArgument(3));
         self::assertTrue($definition->getArgument(5), 'tokens without a tenant claim are rejected by default');
+    }
+
+    public function testCacheIsDisabledByDefault(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertFalse($container->hasDefinition(TenantAwareCacheKeyGenerator::class));
+    }
+
+    public function testCacheDecoratesTheNamedPools(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'cache' => ['enabled' => true, 'pools' => ['app.cache.stats']],
+        ]);
+
+        $decorator = $container->getDefinition('app.cache.stats.tenant_aware');
+        $decorated = $decorator->getDecoratedService();
+
+        self::assertSame(TenantAwareCachePool::class, $decorator->getClass());
+        self::assertNotNull($decorated, 'the definition must decorate the named pool');
+        self::assertSame('app.cache.stats', $decorated[0]);
+    }
+
+    /**
+     * Decorating every pool would namespace Symfony's own system caches per
+     * tenant, breaking entries written before any tenant is resolved.
+     */
+    public function testCacheRequiresAnExplicitPoolList(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('must name at least one pool');
+
+        $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'cache' => ['enabled' => true],
+        ]);
+    }
+
+    public function testCacheSharedPrefixIsConfigurable(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'cache' => ['enabled' => true, 'pools' => ['app.cache'], 'shared_prefix' => 'global'],
+        ]);
+
+        self::assertSame(
+            'global',
+            $container->getDefinition(TenantAwareCacheKeyGenerator::class)->getArgument(1),
+        );
     }
 
     public function testMessengerIsDisabledByDefault(): void

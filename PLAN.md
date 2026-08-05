@@ -269,10 +269,11 @@ homegrown implementations break.
   refused rather than handled in an arbitrary scope, and the stamp is
   re-resolved through the registry so a tenant deactivated while the message sat
   in a queue is rejected.
-- **Cache/session isolation** — ❌ **not implemented.** Cache keys are not
-  prefixed with the tenant id, so a shared Redis leaks across tenants. Note the
-  session half is partly addressed: `TenantTokenAssertionListener` rejects a
-  replayed cross-tenant session even when the cookie is shared.
+- **Cache/session isolation** — ✅ shipped. `TenantAwareCachePool` namespaces
+  keys by the active tenant on explicitly-named pools; entries cached with no
+  tenant go under a separate shared namespace. The session half was already
+  covered: `TenantTokenAssertionListener` rejects a replayed cross-tenant
+  session even when the cookie is shared.
 - **Migrations** — ✅ shipped via `tenant:each`, with the per-tenant result
   collection and `--dry-run` described above.
 
@@ -292,7 +293,7 @@ Each phase ends green and useful on its own.
 | 6b | Serialization leak guard, tenant-safe pagination, cross-tenant tokens | ❌ not built |
 | 5c | Per-tenant SSO (OIDC/SAML) behind an adapter | ❌ not built |
 | 7 | Messenger propagation | ✅ `1e4a0f2` |
-| 7b | Cache key prefixing | ❌ not built |
+| 7b | Cache key prefixing | ✅ `d325844` |
 | 8 | Schema-per-tenant (Postgres) | ❌ not built |
 | 9 | CI matrix, docs, `1.0.0` | ❌ not built |
 
@@ -311,13 +312,12 @@ for was not built.
 
 Ranked by what a user would actually hit:
 
-1. **Cache key prefixing** (phase 7) — a shared Redis leaks across tenants.
-2. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
+1. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
    should be `UNIQUE(tenant_id, slug)`, which surfaces only when two tenants pick
    the same slug.
-3. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
+2. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
    tenants on one connection generate wrong SQL with no error.
-4. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+3. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
 
 **Resolved:** the CI matrix now runs PHP 8.3/8.4/8.5 x Symfony 7.4/8.0 plus a
 lowest-dependency lane, so the `composer.json` support range is verified rather

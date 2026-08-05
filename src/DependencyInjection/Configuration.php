@@ -93,6 +93,29 @@ final class Configuration implements ConfigurationInterface
                         ->end()
                     ->end()
                 ->end()
+                ->arrayNode('cache')
+                    ->addDefaultsIfNotSet()
+                    ->info('Requires symfony/cache.')
+                    ->children()
+                        ->booleanNode('enabled')
+                            ->defaultFalse()
+                            ->info('Namespaces cache keys by the active tenant.')
+                        ->end()
+                        ->arrayNode('pools')
+                            ->scalarPrototype()->end()
+                            ->info(
+                                'Service ids of cache pools to make tenant-aware. Named explicitly '
+                                .'rather than applied to every pool: Symfony\'s system caches (router, '
+                                .'validator, container metadata) are global by design and decorating '
+                                .'them would namespace boot-time entries per tenant.'
+                            )
+                        ->end()
+                        ->scalarNode('shared_prefix')
+                            ->defaultValue('shared')
+                            ->info('Namespace used for entries cached with no tenant active.')
+                        ->end()
+                    ->end()
+                ->end()
                 ->arrayNode('messenger')
                     ->addDefaultsIfNotSet()
                     ->info('Requires symfony/messenger.')

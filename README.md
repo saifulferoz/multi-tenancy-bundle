@@ -31,11 +31,12 @@ the documentation.
 | Per-tenant auth & RBAC | done |
 | API (stateless) auth | done |
 | Messenger tenant propagation | done |
+| Cache key prefixing | done |
 | Per-tenant SSO (OIDC/SAML) | planned |
 
 **Not yet built, in rough order of risk** — see [PLAN.md §8.1](PLAN.md):
-cache key prefixing (a shared Redis leaks across tenants), `tenant:schema:audit`,
-and heterogeneous platform detection.
+`tenant:schema:audit` (catches `UNIQUE(slug)` that should be
+`UNIQUE(tenant_id, slug)`) and heterogeneous platform detection.
 
 ## Installation
 
@@ -286,6 +287,37 @@ disagreeing with the claim is a **403** rather than being silently resolved in
 favour of either side. Rejections name no tenant, so the endpoint cannot be used
 to enumerate tenants.
 
+## Cache
+
+Optional, off by default. Requires `symfony/cache`.
+
+```yaml
+multi_tenancy:
+    cache:
+        enabled: true
+        pools:
+            - app.cache.stats
+            - app.cache.reports
+```
+
+Named pools are decorated so every key is namespaced by the active tenant. A
+shared backend with unprefixed keys is a leak no Doctrine filter catches — the
+ORM never sees the read, so two tenants caching `dashboard.stats` get each
+other's numbers.
+
+**Pools are named explicitly rather than decorated wholesale.** Symfony's system
+caches (router, validator, container metadata) are written before any tenant is
+resolved and are global by design; namespacing them per tenant would break boot.
+Entries cached with no tenant active go under a separate `shared` namespace.
+
+Two things worth knowing:
+
+- **The separator is `.`, not `:`.** PSR-6 reserves `{}()/\@:` in cache keys, so
+  the conventional `tenant:acme:key` form throws on every call.
+- **`clear()` is scoped to the active tenant**, and is *refused* on a plain
+  PSR-6 pool that cannot clear by prefix — silently wiping every tenant's cache
+  during a routine `cache:clear` is not a good default.
+
 ## Messenger
 
 Optional, off by default. Requires `symfony/messenger`.
@@ -391,6 +423,10 @@ multi_tenancy:
         subdomain:
             enabled: true
             base_domain: ~           # required when enabled
+    cache:
+        enabled: false               # requires symfony/cache
+        pools: []                    # service ids to make tenant-aware
+        shared_prefix: shared        # namespace used with no tenant active
     messenger:
         enabled: false               # requires symfony/messenger
         require_stamp: true          # refuse messages with no tenant stamp

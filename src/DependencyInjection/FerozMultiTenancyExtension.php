@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\DependencyInjection;
 
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
 use Feroz\MultiTenancyBundle\Command\TenantEachCommand;
 use Feroz\MultiTenancyBundle\Command\TenantListCommand;
 use Feroz\MultiTenancyBundle\Command\TenantRunner;
@@ -36,6 +38,7 @@ use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
+use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -75,6 +78,7 @@ final class FerozMultiTenancyExtension extends Extension
          *         header: array{enabled: bool, name: string},
          *         explicit: array{enabled: bool}
          *     },
+         *     cache: array{enabled: bool, pools: list<string>, shared_prefix: string},
          *     messenger: array{enabled: bool, require_stamp: bool},
          *     security: array{
          *         enabled: bool,
@@ -95,6 +99,7 @@ final class FerozMultiTenancyExtension extends Extension
      * @param array{
      *     unmarked_entities: string,
      *     registry: array{entity: string|null, identifier_field: string},
+     *     cache: array{enabled: bool, pools: list<string>, shared_prefix: string},
      *     messenger: array{enabled: bool, require_stamp: bool},
      *     security: array{
      *         enabled: bool,
@@ -150,6 +155,7 @@ final class FerozMultiTenancyExtension extends Extension
         $container->setDefinition(TenantRequestListener::class, $listener);
 
         $this->registerCommands($container);
+        $this->registerCache($container, $config['cache']);
         $this->registerMessenger($container, $config['messenger']);
         $this->registerSecurity($container, $config['security']);
 
@@ -250,6 +256,48 @@ final class FerozMultiTenancyExtension extends Extension
             'priority' => 4,
         ]);
         $container->setDefinition(ApiTenantAssertionListener::class, $listener);
+    }
+
+    /**
+     * @param array{enabled: bool, pools: list<string>, shared_prefix: string} $cache
+     */
+    private function registerCache(ContainerBuilder $container, array $cache): void
+    {
+        if (!$cache['enabled']) {
+            return;
+        }
+
+        if (!interface_exists(AdapterInterface::class)) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.cache.enabled requires symfony/cache. '
+                .'Run: composer require symfony/cache'
+            );
+        }
+
+        if ([] === $cache['pools']) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.cache.pools must name at least one pool. Decorating every pool would '
+                .'namespace Symfony\'s own system caches per tenant, which breaks boot-time entries '
+                .'cached before any tenant is resolved.'
+            );
+        }
+
+        $container->setDefinition(
+            TenantAwareCacheKeyGenerator::class,
+            new Definition(TenantAwareCacheKeyGenerator::class, [
+                new Reference(TenantContextInterface::class),
+                $cache['shared_prefix'],
+            ]),
+        );
+
+        foreach ($cache['pools'] as $poolId) {
+            $decorator = new Definition(TenantAwareCachePool::class, [
+                new Reference('.inner'),
+                new Reference(TenantAwareCacheKeyGenerator::class),
+            ]);
+            $decorator->setDecoratedService($poolId);
+            $container->setDefinition($poolId.'.tenant_aware', $decorator);
+        }
     }
 
     /**
