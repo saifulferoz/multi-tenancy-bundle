@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\DependencyInjection;
 
+use Feroz\MultiTenancyBundle\Command\TenantEachCommand;
+use Feroz\MultiTenancyBundle\Command\TenantListCommand;
+use Feroz\MultiTenancyBundle\Command\TenantRunner;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
@@ -124,6 +127,8 @@ final class FerozMultiTenancyExtension extends Extension
         ]);
         $container->setDefinition(TenantRequestListener::class, $listener);
 
+        $this->registerCommands($container);
+
         if ($config['doctrine']['write_protection']) {
             $writeListener = new Definition(TenantWriteListener::class, [
                 new Reference(TenantContextInterface::class),
@@ -133,6 +138,26 @@ final class FerozMultiTenancyExtension extends Extension
             $writeListener->addTag('doctrine.event_listener', ['event' => 'onFlush']);
             $container->setDefinition(TenantWriteListener::class, $writeListener);
         }
+    }
+
+    private function registerCommands(ContainerBuilder $container): void
+    {
+        $runner = new Definition(TenantRunner::class, [
+            new Reference(TenantContextInterface::class),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $container->setDefinition(TenantRunner::class, $runner);
+
+        $list = new Definition(TenantListCommand::class, [new Reference(TenantRegistryInterface::class)]);
+        $list->addTag('console.command');
+        $container->setDefinition(TenantListCommand::class, $list);
+
+        $each = new Definition(TenantEachCommand::class, [
+            new Reference(TenantRegistryInterface::class),
+            new Reference(TenantRunner::class),
+        ]);
+        $each->addTag('console.command');
+        $container->setDefinition(TenantEachCommand::class, $each);
     }
 
     /**

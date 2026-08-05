@@ -198,6 +198,41 @@ so the writes would vanish silently.
 
 Note that swapping the database does **not** isolate on its own — see below.
 
+## Console
+
+```bash
+bin/console tenant:list
+```
+
+`tenant:each` runs any console command once per tenant, inside that tenant's
+scope:
+
+```bash
+# migrate every active tenant
+bin/console tenant:each --all -- 'doctrine:migrations:migrate --no-interaction'
+
+# just two of them
+bin/console tenant:each --tenant=acme --tenant=globex -- 'app:backfill'
+
+# see what would run
+bin/console tenant:each --all --dry-run -- 'app:backfill'
+```
+
+It is generic rather than a `tenant:migrate` command so it also covers cache
+warming, fixtures and backfills — and so applications on the discriminator
+strategy are not forced to install `doctrine/migrations`.
+
+Three behaviours are deliberate:
+
+- **There is no default selection.** `--tenant` or `--all` is required. A command
+  that silently assumes "all tenants" is how something meant for one tenant
+  reaches every tenant.
+- **An unknown identifier aborts before any work starts**, so a typo cannot
+  quietly mean "one fewer tenant migrated".
+- **A failing tenant does not stop the rest.** One broken migration must not
+  leave the remaining tenants unmigrated. Failures are collected, reported per
+  tenant, and the exit code is non-zero. Pass `--stop-on-failure` to opt out.
+
 ## Known limitations
 
 - **Raw DBAL bypasses the filter entirely.** Anything built with
