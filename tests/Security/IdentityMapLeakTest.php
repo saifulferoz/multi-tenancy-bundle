@@ -4,17 +4,12 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\Tests\Security;
 
-use Doctrine\DBAL\DriverManager;
-use Doctrine\ORM\EntityManager;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\ORMSetup;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Doc;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantFilter;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
 
 /**
  * Regression tests for the central finding of PHASE-2-3-CONTRACTS.md section 0.
@@ -31,41 +26,21 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(TenantContext::class)]
 #[CoversClass(DiscriminatorIsolationStrategy::class)]
-final class IdentityMapLeakTest extends TestCase
+final class IdentityMapLeakTest extends DoctrineTestCase
 {
     private const int TENANT_A = 1;
     private const int TENANT_B = 2;
 
-    private EntityManagerInterface $entityManager;
-
     protected function setUp(): void
     {
-        $config = ORMSetup::createAttributeMetadataConfiguration(
-            [__DIR__.'/Fixtures'],
-            isDevMode: true,
-        );
-        $config->addFilter('tenant', TenantFilter::class);
+        parent::setUp();
 
-        if (\PHP_VERSION_ID >= 80400) {
-            // Required by ORM 3 on PHP >= 8.4; the legacy lazy-ghost path was
-            // removed in symfony/var-exporter 8.
-            $config->enableNativeLazyObjects(true);
-        }
-
-        $connection = DriverManager::getConnection(
-            ['driver' => 'pdo_sqlite', 'memory' => true],
-            $config,
-        );
-
-        $this->entityManager = new EntityManager($connection, $config);
-
-        $connection->executeStatement(
-            'CREATE TABLE doc (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, title TEXT NOT NULL)'
-        );
         // Same primary key in both tenants: this is the collision that makes the
         // identity map dangerous.
-        $connection->executeStatement("INSERT INTO doc VALUES (1, 1, 'TENANT-A-CONFIDENTIAL')");
-        $connection->executeStatement("INSERT INTO doc VALUES (2, 2, 'TENANT-B-CONFIDENTIAL')");
+        $this->entityManager->getConnection()
+            ->executeStatement("INSERT INTO doc VALUES (1, 1, 'TENANT-A-CONFIDENTIAL')");
+        $this->entityManager->getConnection()
+            ->executeStatement("INSERT INTO doc VALUES (2, 2, 'TENANT-B-CONFIDENTIAL')");
     }
 
     private function context(): TenantContext
