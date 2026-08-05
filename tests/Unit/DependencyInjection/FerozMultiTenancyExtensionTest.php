@@ -9,6 +9,8 @@ use Feroz\MultiTenancyBundle\DependencyInjection\FerozMultiTenancyExtension;
 use Feroz\MultiTenancyBundle\DependencyInjection\MultiTenancyTags;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
+use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
@@ -227,6 +229,51 @@ final class FerozMultiTenancyExtensionTest extends TestCase
         $this->build([
             'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
             'registry' => ['entity' => \stdClass::class],
+        ]);
+    }
+
+    public function testDatabaseStrategyRegistersTheSwitchingMiddleware(): void
+    {
+        $container = $this->build([
+            'strategy' => 'database',
+            'database' => ['dsn_template' => 'mysql://u:p@db/tenant_%identifier%'],
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+        ]);
+
+        self::assertSame(
+            MultiDatabaseIsolationStrategy::class,
+            (string) $container->getAlias(TenantIsolationStrategyInterface::class),
+        );
+        self::assertTrue(
+            $container->getDefinition(TenantSwitchingMiddleware::class)->hasTag('doctrine.middleware'),
+            'the driver can only be wrapped through DBAL middleware',
+        );
+    }
+
+    public function testDatabaseStrategyRequiresADsnTemplate(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('dsn_template must be set');
+
+        $this->build([
+            'strategy' => 'database',
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+        ]);
+    }
+
+    /**
+     * A template without the placeholder points every tenant at one database,
+     * which is silent cross-tenant access rather than an obvious failure.
+     */
+    public function testDsnTemplateMustContainThePlaceholder(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('placeholder');
+
+        $this->build([
+            'strategy' => 'database',
+            'database' => ['dsn_template' => 'mysql://u:p@db/single_database'],
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
         ]);
     }
 

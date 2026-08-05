@@ -13,7 +13,7 @@ Symfony behaviour rather than assumed; the reasoning is recorded in
 | Tenant context, resolvers, registry | done |
 | Discriminator isolation + write protection | done |
 | DI wiring | done |
-| Multi-database isolation | planned |
+| Multi-database isolation | done |
 | Per-tenant auth & RBAC | planned |
 | API (stateless) auth | planned |
 
@@ -156,6 +156,48 @@ $em->find(Doc::class, 1);                     // still tenant 1's row
 `TenantContext` owns it rather than trusting callers. `tests/Security/` pins
 this down; the tests were verified by mutation — disabling the clear fails them.
 
+This applies to `strategy: database` too, and the consequence there is worse.
+With the connection correctly pointed at another tenant's database, an entity
+loaded before the switch is still served from the identity map, and flushing it
+writes into the **wrong tenant's database** while leaving the original untouched
+— no error, nothing logged. Ids collide across tenant databases by construction,
+so this is the normal case rather than an edge case.
+
+## Isolation strategies
+
+### `discriminator` (default)
+
+One database, a `tenant_id` column on every `#[TenantAware]` entity, enforced by
+a Doctrine SQL filter on read and by a flush listener on write.
+
+### `database`
+
+One database per tenant.
+
+```yaml
+multi_tenancy:
+    strategy: database
+    database:
+        dsn_template: 'mysql://user:pass@host/tenant_%identifier%'
+        max_connections: 5
+```
+
+The `%identifier%` placeholder is required — without it every tenant would
+resolve to the same database, which is silent cross-tenant access rather than an
+obvious failure. Identifiers are re-validated before substitution, because they
+reach a DSN and, during provisioning, `CREATE DATABASE`.
+
+Connections are pooled per tenant and bounded by `max_connections`, so a worker
+iterating hundreds of tenants cannot exhaust the server's connection limit.
+Pooling lives inside a DBAL driver wrapper: DBAL calls `connect()` again after
+every `close()`, so a pool wrapped around the `Connection` would hold nothing.
+
+**Switching is refused while a transaction is open.** DBAL's `close()` discards
+an in-flight transaction and resets the nesting level without raising anything,
+so the writes would vanish silently.
+
+Note that swapping the database does **not** isolate on its own — see below.
+
 ## Known limitations
 
 - **Raw DBAL bypasses the filter entirely.** Anything built with
@@ -174,8 +216,11 @@ this down; the tests were verified by mutation — disabling the clear fails the
 
 ```yaml
 multi_tenancy:
-    strategy: discriminator          # discriminator | none
+    strategy: discriminator          # discriminator | database | none
     unmarked_entities: strict        # strict | allow
+    database:                        # strategy: database only
+        dsn_template: ~              # must contain %identifier%
+        max_connections: 5
     registry:
         entity: ~                    # Doctrine entity implementing TenantInterface
         identifier_field: identifier

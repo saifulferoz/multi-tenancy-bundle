@@ -19,9 +19,30 @@ final class Configuration implements ConfigurationInterface
         $treeBuilder->getRootNode()
             ->children()
                 ->enumNode('strategy')
-                    ->values(['discriminator', 'none'])
+                    ->values(['discriminator', 'database', 'none'])
                     ->defaultValue('discriminator')
-                    ->info('Isolation strategy. Multi-database and schema-per-tenant arrive in later phases.')
+                    ->info('Isolation strategy. Schema-per-tenant arrives in a later phase.')
+                ->end()
+                ->arrayNode('database')
+                    ->addDefaultsIfNotSet()
+                    ->info('Settings for strategy: database.')
+                    ->children()
+                        ->scalarNode('dsn_template')
+                            ->defaultNull()
+                            ->info(
+                                'e.g. mysql://user:pass@host/tenant_%identifier%. Required when '
+                                .'strategy is "database".'
+                            )
+                        ->end()
+                        ->integerNode('max_connections')
+                            ->min(1)
+                            ->defaultValue(5)
+                            ->info(
+                                'Bounds the per-tenant connection pool so a worker iterating many '
+                                .'tenants cannot exhaust the server max_connections.'
+                            )
+                        ->end()
+                    ->end()
                 ->end()
                 ->enumNode('unmarked_entities')
                     ->values(array_map(

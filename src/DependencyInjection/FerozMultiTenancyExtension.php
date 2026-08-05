@@ -10,6 +10,9 @@ use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
 use Feroz\MultiTenancyBundle\EventListener\TenantRequestListener;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\Database\TenantDsnResolver;
+use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
@@ -52,6 +55,7 @@ final class FerozMultiTenancyExtension extends Extension
         /** @var array{
          *     strategy: string,
          *     unmarked_entities: string,
+         *     database: array{dsn_template: string|null, max_connections: int},
          *     registry: array{entity: string|null, identifier_field: string},
          *     resolvers: array{
          *         subdomain: array{enabled: bool, base_domain: string|null},
@@ -225,10 +229,20 @@ final class FerozMultiTenancyExtension extends Extension
     }
 
     /**
-     * @param array{strategy: string, doctrine: array{filter_name: string}} $config
+     * @param array{
+     *     strategy: string,
+     *     database: array{dsn_template: string|null, max_connections: int},
+     *     doctrine: array{filter_name: string}
+     * } $config
      */
     private function registerIsolation(ContainerBuilder $container, array $config): void
     {
+        if ('database' === $config['strategy']) {
+            $this->registerDatabaseStrategy($container, $config['database']);
+
+            return;
+        }
+
         if ('discriminator' === $config['strategy']) {
             $container->setDefinition(
                 DiscriminatorIsolationStrategy::class,
@@ -245,5 +259,50 @@ final class FerozMultiTenancyExtension extends Extension
 
         $container->setDefinition(NullIsolationStrategy::class, new Definition(NullIsolationStrategy::class));
         $container->setAlias(TenantIsolationStrategyInterface::class, NullIsolationStrategy::class);
+    }
+
+    /**
+     * @param array{dsn_template: string|null, max_connections: int} $database
+     */
+    private function registerDatabaseStrategy(ContainerBuilder $container, array $database): void
+    {
+        $template = $database['dsn_template'];
+
+        if (null === $template || '' === $template) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.database.dsn_template must be set when strategy is "database".'
+            );
+        }
+
+        if (!str_contains($template, TenantDsnResolver::PLACEHOLDER)) {
+            throw new InvalidConfigurationException(sprintf(
+                'multi_tenancy.database.dsn_template must contain the placeholder "%s", or every '
+                .'tenant would resolve to the same database.',
+                TenantDsnResolver::PLACEHOLDER,
+            ));
+        }
+
+        $container->setDefinition(
+            TenantDsnResolver::class,
+            new Definition(TenantDsnResolver::class, [$template]),
+        );
+
+        // DoctrineBundle builds the driver from a class name, not a service, so
+        // it cannot be decorated through DI. Middleware is the supported seam.
+        $middleware = new Definition(TenantSwitchingMiddleware::class, [
+            new Reference(TenantDsnResolver::class),
+            $database['max_connections'],
+        ]);
+        $middleware->addTag('doctrine.middleware');
+        $container->setDefinition(TenantSwitchingMiddleware::class, $middleware);
+
+        $container->setDefinition(
+            MultiDatabaseIsolationStrategy::class,
+            new Definition(MultiDatabaseIsolationStrategy::class, [
+                new Reference('doctrine.dbal.default_connection'),
+                new Reference(TenantSwitchingMiddleware::class),
+            ]),
+        );
+        $container->setAlias(TenantIsolationStrategyInterface::class, MultiDatabaseIsolationStrategy::class);
     }
 }
