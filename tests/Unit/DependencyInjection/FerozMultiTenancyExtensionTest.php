@@ -15,6 +15,10 @@ use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrat
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
+use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
+use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
+use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
 use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
@@ -275,6 +279,87 @@ final class FerozMultiTenancyExtensionTest extends TestCase
             'database' => ['dsn_template' => 'mysql://u:p@db/single_database'],
             'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
         ]);
+    }
+
+    /**
+     * Security is opt-in: the bundle is useful without an auth layer, and
+     * registering a voter that denies everything would break such apps.
+     */
+    public function testSecurityIsDisabledByDefault(): void
+    {
+        $container = $this->build(['resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']]]);
+
+        self::assertFalse($container->hasDefinition(TenantPermissionVoter::class));
+        self::assertFalse($container->hasDefinition(TenantTokenAssertionListener::class));
+    }
+
+    public function testSecurityRegistersTheVoterAndTokenAssertion(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => ['enabled' => true, 'membership_provider' => 'app.memberships'],
+        ]);
+
+        self::assertTrue($container->getDefinition(TenantPermissionVoter::class)->hasTag('security.voter'));
+        self::assertTrue($container->hasDefinition(TenantTokenAssertionListener::class));
+    }
+
+    /**
+     * Authorization derives from the membership, so there is no safe default.
+     */
+    public function testSecurityRequiresAMembershipProvider(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('membership_provider');
+
+        $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => ['enabled' => true],
+        ]);
+    }
+
+    /**
+     * The assertion listener must run after the firewall (8), which is the
+     * first point where both the tenant and the token exist.
+     */
+    public function testTokenAssertionRunsAfterTheFirewall(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => ['enabled' => true, 'membership_provider' => 'app.memberships'],
+        ]);
+
+        $tag = $container->getDefinition(TenantTokenAssertionListener::class)
+            ->getTag('kernel.event_listener')[0];
+
+        self::assertLessThan(8, $tag['priority'], 'must run after the firewall authenticates');
+    }
+
+    public function testApiSecurityIsDisabledByDefault(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => ['enabled' => true, 'membership_provider' => 'app.memberships'],
+        ]);
+
+        self::assertFalse($container->hasDefinition(ApiTenantAssertionListener::class));
+    }
+
+    public function testApiSecurityCanBeEnabled(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => [
+                'enabled' => true,
+                'membership_provider' => 'app.memberships',
+                'api' => ['enabled' => true, 'header_policy' => 'reject'],
+            ],
+        ]);
+
+        $definition = $container->getDefinition(ApiTenantAssertionListener::class);
+
+        self::assertSame(HeaderPolicy::Reject, $definition->getArgument(3));
+        self::assertTrue($definition->getArgument(5), 'tokens without a tenant claim are rejected by default');
     }
 
     public function testContainerCompiles(): void

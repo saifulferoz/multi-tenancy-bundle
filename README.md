@@ -14,8 +14,9 @@ Symfony behaviour rather than assumed; the reasoning is recorded in
 | Discriminator isolation + write protection | done |
 | DI wiring | done |
 | Multi-database isolation | done |
-| Per-tenant auth & RBAC | planned |
-| API (stateless) auth | planned |
+| Per-tenant auth & RBAC | done |
+| API (stateless) auth | done |
+| Per-tenant SSO (OIDC/SAML) | planned |
 
 ## Installation
 
@@ -198,6 +199,74 @@ so the writes would vanish silently.
 
 Note that swapping the database does **not** isolate on its own — see below.
 
+## Per-tenant authentication and authorization
+
+Optional, and off by default. Requires `symfony/security-bundle`.
+
+```yaml
+multi_tenancy:
+    security:
+        enabled: true
+        membership_provider: App\Security\MembershipProvider
+        api:
+            enabled: true          # for token-authenticated requests
+```
+
+### Why a Symfony session alone is not enough
+
+A Symfony token stores the user identifier, roles and firewall name — and
+**nothing identifying a tenant**. With a session cookie shared across subdomains,
+a session established on `acme.app.example.com` deserializes intact on
+`globex.app.example.com`. Pair that with a user provider that reloads by
+identifier alone, which is the obvious implementation, and a user authenticated
+in *any* tenant is authenticated in *every* tenant.
+
+Two independent defences close this, and each is tested with the other disabled:
+
+1. **Token binding** — `TenantTokenAssertionListener` rejects a token whose
+   tenant differs from the active one, and invalidates the session.
+2. **Membership re-verification** — `TenantUserProvider` reloads a user only if
+   they hold an active membership in the active tenant.
+
+Defence 2 signals rejection with `UserNotFoundException` because that is
+Symfony's own deauthentication path; any other exception escapes as a 500.
+
+**Defence 2 does not exist on stateless firewalls.** Symfony only registers
+`ContextListener` — and therefore `refreshUser()` — when `stateless: false`, so
+API requests rely on defence 1 and the voter instead.
+
+### Authorization
+
+Application code checks **permissions**, never role names:
+
+```php
+$this->denyAccessUnlessGranted('post.publish', $post);   // yes
+$this->denyAccessUnlessGranted('ROLE_EDITOR');           // no
+```
+
+A tenant defines what "Editor" means, so checking `ROLE_EDITOR` hard-codes one
+tenant's vocabulary. Symfony's `role_hierarchy` cannot express per-tenant roles
+either — it compiles into the container, one hierarchy per application.
+
+Passing the subject matters. `TenantPermissionVoter` denies a permission that is
+genuinely held when the subject belongs to another tenant, which is the IDOR the
+Doctrine filter does not always catch.
+
+### API requests
+
+The tenant comes from the **verified token claim**, never a client header.
+
+`AccessTokenHandlerInterface::getUserBadgeFrom()` receives only the raw token
+string — no `Request`, no host — so it cannot compare the token's tenant against
+the URL's, and Symfony compares nothing either. Without
+`ApiTenantAssertionListener`, a token issued for one tenant and presented at
+another tenant's host is served as that other tenant.
+
+A tenant header is advisory. Under the default `require_match` policy, a header
+disagreeing with the claim is a **403** rather than being silently resolved in
+favour of either side. Rejections name no tenant, so the endpoint cannot be used
+to enumerate tenants.
+
 ## Console
 
 ```bash
@@ -268,6 +337,14 @@ multi_tenancy:
         subdomain:
             enabled: true
             base_domain: ~           # required when enabled
+    security:
+        enabled: false               # requires symfony/security-bundle
+        membership_provider: ~       # service id, required when enabled
+        api:
+            enabled: false
+            header_policy: require_match   # require_match | reject | ignore
+            header_name: X-Tenant-Id
+            require_claim: true      # a token with no tenant is not valid everywhere
     doctrine:
         filter_name: tenant
         write_protection: true       # reject cross-tenant inserts/updates/deletes

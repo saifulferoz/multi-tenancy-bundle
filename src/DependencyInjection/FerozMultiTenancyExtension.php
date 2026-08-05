@@ -19,6 +19,13 @@ use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
+use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
+use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractor;
+use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractorInterface;
+use Feroz\MultiTenancyBundle\Security\TenantMembershipProviderInterface;
+use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
+use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\TenantResolverChain;
@@ -34,6 +41,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\DependencyInjection\Extension;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 final class FerozMultiTenancyExtension extends Extension
 {
@@ -65,6 +73,11 @@ final class FerozMultiTenancyExtension extends Extension
          *         header: array{enabled: bool, name: string},
          *         explicit: array{enabled: bool}
          *     },
+         *     security: array{
+         *         enabled: bool,
+         *         membership_provider: string|null,
+         *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+         *     },
          *     doctrine: array{filter_name: string, write_protection: bool}
          * } $config
          */
@@ -79,6 +92,11 @@ final class FerozMultiTenancyExtension extends Extension
      * @param array{
      *     unmarked_entities: string,
      *     registry: array{entity: string|null, identifier_field: string},
+     *     security: array{
+     *         enabled: bool,
+     *         membership_provider: string|null,
+     *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+     *     },
      *     doctrine: array{filter_name: string, write_protection: bool}
      * } $config
      */
@@ -128,6 +146,7 @@ final class FerozMultiTenancyExtension extends Extension
         $container->setDefinition(TenantRequestListener::class, $listener);
 
         $this->registerCommands($container);
+        $this->registerSecurity($container, $config['security']);
 
         if ($config['doctrine']['write_protection']) {
             $writeListener = new Definition(TenantWriteListener::class, [
@@ -138,6 +157,94 @@ final class FerozMultiTenancyExtension extends Extension
             $writeListener->addTag('doctrine.event_listener', ['event' => 'onFlush']);
             $container->setDefinition(TenantWriteListener::class, $writeListener);
         }
+    }
+
+    /**
+     * @param array{
+     *     enabled: bool,
+     *     membership_provider: string|null,
+     *     api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+     * } $security
+     */
+    private function registerSecurity(ContainerBuilder $container, array $security): void
+    {
+        if (!$security['enabled']) {
+            return;
+        }
+
+        if (!interface_exists(TokenStorageInterface::class)) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.security.enabled requires symfony/security-bundle. '
+                .'Run: composer require symfony/security-bundle'
+            );
+        }
+
+        $providerId = $security['membership_provider'];
+
+        if (null === $providerId) {
+            throw new InvalidConfigurationException(
+                'multi_tenancy.security.membership_provider must name a service implementing '
+                .TenantMembershipProviderInterface::class.'. Authorization derives from the membership, '
+                .'so there is no safe default.'
+            );
+        }
+
+        $container->setAlias(TenantMembershipProviderInterface::class, $providerId);
+
+        $voter = new Definition(TenantPermissionVoter::class, [
+            new Reference(TenantContextInterface::class),
+            new Reference(TenantMembershipProviderInterface::class),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $voter->addTag('security.voter');
+        $container->setDefinition(TenantPermissionVoter::class, $voter);
+
+        // Priority 4: after the firewall (8) authenticates, before the
+        // controller. The first point where both tenant and token exist.
+        $assertion = new Definition(TenantTokenAssertionListener::class, [
+            new Reference('security.token_storage'),
+            new Reference(TenantContextInterface::class),
+            new Reference('request_stack'),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $assertion->addTag('kernel.event_listener', [
+            'event' => 'kernel.request',
+            'method' => 'onKernelRequest',
+            'priority' => 4,
+        ]);
+        $container->setDefinition(TenantTokenAssertionListener::class, $assertion);
+
+        if ($security['api']['enabled']) {
+            $this->registerApiSecurity($container, $security['api']);
+        }
+    }
+
+    /**
+     * @param array{enabled: bool, header_policy: string, header_name: string, require_claim: bool} $api
+     */
+    private function registerApiSecurity(ContainerBuilder $container, array $api): void
+    {
+        $container->setDefinition(
+            TenantClaimExtractor::class,
+            new Definition(TenantClaimExtractor::class),
+        );
+        $container->setAlias(TenantClaimExtractorInterface::class, TenantClaimExtractor::class);
+
+        $listener = new Definition(ApiTenantAssertionListener::class, [
+            new Reference('security.token_storage'),
+            new Reference(TenantContextInterface::class),
+            new Reference(TenantClaimExtractorInterface::class),
+            HeaderPolicy::from($api['header_policy']),
+            $api['header_name'],
+            $api['require_claim'],
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        $listener->addTag('kernel.event_listener', [
+            'event' => 'kernel.request',
+            'method' => 'onKernelRequest',
+            'priority' => 4,
+        ]);
+        $container->setDefinition(ApiTenantAssertionListener::class, $listener);
     }
 
     private function registerCommands(ContainerBuilder $container): void
