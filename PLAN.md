@@ -6,7 +6,7 @@
 | --- | --- |
 | Package | `saifulferoz/multi-tenancy-bundle` |
 | Namespace | `Feroz\MultiTenancyBundle\` |
-| PHP | `>=8.2` (local is 8.5; 8.2 is the oldest with active security support) |
+| PHP | `>=8.3` — raised from the planned 8.2 during the consolidation pass: the code uses typed class constants, which are 8.3+, so 8.2 would have been a parse error on install |
 | Symfony | `^7.4 \|\| ^8.0` — 7.4 is LTS, 8.1 is current stable |
 | Doctrine | `doctrine/doctrine-bundle ^3.3`, ORM `^3.3` |
 | Isolation | Pluggable — discriminator, multi-database, schema-per-tenant |
@@ -74,34 +74,47 @@ exception. Nested calls must work (stack, not a single slot).
 
 ### 2.2 Directory layout
 
+As shipped (see §11 for what was planned here but not built):
+
 ```
 src/
   FerozMultiTenancyBundle.php
   DependencyInjection/
-    Configuration.php
-    FerozMultiTenancyExtension.php
-    CompilerPass/TenantResolverPass.php        # collects tagged resolvers
+    Configuration.php  FerozMultiTenancyExtension.php  MultiTenancyTags.php
+    CompilerPass/TenantFilterPass.php
   Tenant/
-    TenantInterface.php  TenantContext.php  ResolutionContext.php
-    Registry/TenantRegistryInterface.php       # doctrine + in-memory impls
+    TenantInterface.php  Tenant.php  TenantContext.php
+    TenantContextInterface.php  RequestScopedTenantContextInterface.php
+    ResolutionContext.php  ResolutionSource.php
+    Registry/  (interface + InMemory + Doctrine)
   Resolver/
-    TenantResolverChain.php
+    TenantResolverChain.php  ExplicitTenantResolver.php
     SubdomainTenantResolver.php  HeaderTenantResolver.php
-    PathPrefixTenantResolver.php  EnvironmentTenantResolver.php   # CLI
   Isolation/
-    Discriminator/  Database/  Schema/
-  EventListener/
-    TenantRequestListener.php  TenantExceptionListener.php
-  Messenger/
-    TenantStamp.php  TenantMiddleware.php
+    TenantIsolationStrategyInterface.php  NullIsolationStrategy.php
+    Discriminator/DiscriminatorIsolationStrategy.php
+    Database/  (strategy, TenantSwitchingDriver, middleware, DSN resolver)
+  EventListener/TenantRequestListener.php
   Command/
-    TenantListCommand.php  TenantMigrateCommand.php  TenantCreateCommand.php
+    TenantAwareCommand.php  TenantListCommand.php
+    TenantEachCommand.php  TenantRunner.php  TenantRunResult.php
   Doctrine/
-    TenantFilter.php  TenantAwareInterface.php
-    EventListener/TenantIdAssignmentListener.php
-config/services.php
-tests/  (Unit/ Functional/)
+    Attribute/  (TenantAware, TenantShared)
+    Filter/TenantFilter.php  TenantMetadataRegistry.php
+    TenantFilterInitializer.php
+    EventListener/TenantWriteListener.php
+  Security/
+    TenantUserProvider.php  TenantPermissionVoter.php
+    TenantTokenAssertionListener.php  (+ membership/token interfaces)
+    Api/  (ApiTenantAssertionListener, claim extractor, HeaderPolicy)
+  Exception/
+tests/  (Unit/ Security/)
 ```
+
+Two structural differences from the plan above: services are registered in PHP
+in the extension rather than a `config/services.php`, and tests are split
+`Unit/` + `Security/` rather than `Unit/` + `Functional/` — the security suite
+*is* the functional suite, and naming it so keeps its purpose visible.
 
 ## 3. Isolation strategies
 
@@ -165,12 +178,19 @@ PostgreSQL only. `activate()` issues `SET search_path TO tenant_x, public`.
 
 `TenantResolverChain` iterates tagged resolvers by priority; first non-null wins.
 
+As shipped:
+
 | Resolver | Priority | Notes |
 | --- | --- | --- |
-| `EnvironmentTenantResolver` | 300 | `TENANT_ID` env — CLI/worker escape hatch |
-| `HeaderTenantResolver` | 200 | `X-Tenant-Id`; **must** be stripped at the edge proxy or any client can spoof a tenant |
-| `SubdomainTenantResolver` | 100 | default; needs `tenant_domain` config for suffix stripping |
-| `PathPrefixTenantResolver` | 50 | `/t/{slug}/…` |
+| `ExplicitTenantResolver` | 300 | console `--tenant`, Messenger stamps, tests |
+| `HeaderTenantResolver` | 200 | `X-Tenant-Id`; off by default — **must** be stripped at the edge proxy or any client can spoof a tenant |
+| `SubdomainTenantResolver` | 100 | default; requires `base_domain` for suffix stripping |
+
+`ExplicitTenantResolver` replaced the planned `EnvironmentTenantResolver`, which
+would have read `TENANT_ID` from the environment — a narrower version of the same
+idea, and easier to leave dangerously set across a process.
+`PathPrefixTenantResolver` (`/t/{slug}`) was not built; a custom resolver tagged
+`multi_tenancy.resolver` covers it.
 
 Security notes to carry into implementation:
 - The header resolver is a privilege-escalation vector if the app trusts a
@@ -240,44 +260,91 @@ tenant; the response *schema* is identical for all tenants.
 These are what separate a real bundle from a demo, and they are where most
 homegrown implementations break.
 
-- **Messenger** — `TenantStamp` added on dispatch, middleware re-activates the
-  tenant on the consumer side. Without this, async handlers run under whatever
-  tenant the worker last touched.
-- **Console** — a global `--tenant` option, plus `tenant:each <command>` to fan a
-  command across all tenants. Commands must fail loudly when a tenant-aware
-  command is run with no tenant resolved.
-- **Cache/session isolation** — prefix cache keys with the tenant id. A shared
-  Redis with unprefixed keys leaks data across tenants and is easy to miss.
-- **Migrations** — `tenant:migrate` loops tenants for the DB/schema strategies.
-  Needs `--dry-run` and must report per-tenant success/failure without aborting
-  the whole run on the first failure.
+- **Console** — ✅ shipped. `tenant:each <command>` fans any command across
+  tenants; `tenant:list` shows the registry. No default selection, unknown
+  identifiers abort before any work, and one failing tenant does not abandon the
+  rest. Migrations are one use of `tenant:each` rather than a separate command.
+- **Messenger** — ❌ **not implemented.** `TenantStamp` on dispatch plus
+  middleware re-activating the tenant on the consumer side. Without it, async
+  handlers run under whatever tenant the worker last touched. This is the
+  largest remaining correctness gap: an application using Messenger today gets
+  no tenant scoping in its handlers.
+- **Cache/session isolation** — ❌ **not implemented.** Cache keys are not
+  prefixed with the tenant id, so a shared Redis leaks across tenants. Note the
+  session half is partly addressed: `TenantTokenAssertionListener` rejects a
+  replayed cross-tenant session even when the cookie is shared.
+- **Migrations** — ✅ shipped via `tenant:each`, with the per-tenant result
+  collection and `--dry-run` described above.
 
 ## 8. Phasing
 
 Each phase ends green and useful on its own.
 
-| Phase | Deliverable |
-| --- | --- |
-| 1 | Skeleton: composer.json, bundle class, DI extension, config tree, CI |
-| 2 | Contracts + `TenantContext` + registry + resolver chain + subdomain resolver |
-| 3 | Discriminator strategy + filter + id-assignment listener + **security tests** |
-| 4 | Multi-database strategy + connection pool + `tenant:migrate` |
-| 5a | **Tenant-bound tokens + `TenantUserProvider` + membership** (local auth) |
-| 5b | **Per-tenant RBAC: permission voter, catalogue, cache** |
-| 6a | **API: token-claim resolution + mismatch listener + problem+json errors** |
-| 6b | Serialization leak guard, tenant-safe pagination, cross-tenant tokens |
-| 5c | Per-tenant SSO (OIDC/SAML) behind an adapter |
-| 7 | Messenger, console integration, cache prefixing |
-| 8 | Schema-per-tenant (Postgres) |
-| 9 | Docs, upgrade notes, `1.0.0` |
+| Phase | Deliverable | State |
+| --- | --- | --- |
+| 1 | Skeleton: composer.json, bundle class, DI extension, config tree | ✅ `d25dce7`, `e1b625a` |
+| 2 | Contracts + `TenantContext` + registry + resolver chain + subdomain resolver | ✅ `d25dce7`, `4117a49` |
+| 3 | Discriminator strategy + filter + write listener + **security tests** | ✅ `bb342ac` |
+| 4 | Multi-database strategy + driver-level pool + `tenant:each` | ✅ `35c39aa`, `673601f` |
+| 5a | **Tenant-bound tokens + `TenantUserProvider` + membership** | ✅ `50695c9` |
+| 5b | **Per-tenant RBAC: permission voter** | ✅ `50695c9` |
+| 6a | **API: token-claim resolution + mismatch listener** | ✅ `50695c9` |
+| 6b | Serialization leak guard, tenant-safe pagination, cross-tenant tokens | ❌ not built |
+| 5c | Per-tenant SSO (OIDC/SAML) behind an adapter | ❌ not built |
+| 7 | Messenger + cache prefixing (console shipped in phase 4) | ❌ not built |
+| 8 | Schema-per-tenant (Postgres) | ❌ not built |
+| 9 | CI matrix, docs, `1.0.0` | ❌ not built |
 
-Phases 3–6 are the bulk of the work. **5a and 6a cannot be deferred** — without
-them the bundle ships a cross-tenant account takeover (§5) and a confused-deputy
-API (§6) by default. 6a depends on 5b: the API's second defence *is* the voter,
-because `refreshUser` does not run on stateless firewalls.
+**5a and 6a could not be deferred** — without them the bundle would ship a
+cross-tenant account takeover (§5) and a confused-deputy API (§6) by default.
+6a depends on 5b: the API's second defence *is* the voter, because `refreshUser`
+does not run on stateless firewalls.
 
-5c (SSO) is the natural cut line if scope needs trimming — local auth + RBAC +
-API is a coherent release. Phase 8 remains genuinely optional.
+Two items shifted during implementation. `tenant:migrate` became the generic
+`tenant:each`, which moved console work from phase 7 into phase 4. And 5b lost
+its "catalogue, cache" scope: permission caching is unbuilt, and the permission
+catalogue was written then removed as dead code when the lint command it existed
+for was not built.
+
+## 8.1 Outstanding work, by risk
+
+Ranked by what a user would actually hit:
+
+1. **Messenger tenant propagation** (phase 7) — async handlers currently run
+   under whatever tenant the worker last touched. Silent, and a correctness bug
+   rather than a missing feature.
+2. **Cache key prefixing** (phase 7) — a shared Redis leaks across tenants.
+3. **`tenant:schema:audit`** (Phase 2–3 §4.4) — catches `UNIQUE(slug)` that
+   should be `UNIQUE(tenant_id, slug)`, which surfaces only when two tenants pick
+   the same slug.
+4. **Heterogeneous platform detection** (Phase 4 §5) — MySQL and PostgreSQL
+   tenants on one connection generate wrong SQL with no error.
+5. **CI matrix** — the suite has only ever run on PHP 8.5 / Symfony 8.1. The
+   `^7.4` support claim in `composer.json` is **untested**.
+6. Serialization leak guard, SSO, schema-per-tenant — additive, not gaps.
+
+## 8.2 Where the design was wrong
+
+Consolidation pass, after phases 1–6 shipped. Recorded because the pattern is
+the point: every one of these was caught by building or testing, not by review.
+
+| # | The plan said | Reality |
+| --- | --- | --- |
+| 1 | Eager to-one associations bypass Doctrine filters | **False in ORM 3.** Filters *are* applied on that path. ORM 2.x folklore |
+| 2 | Pool DBAL `Connection` objects per tenant | **Impossible.** DBAL owns the `DriverConnection` lifecycle and reconnects after every `close()`. Pool lives inside a `Driver` wrapper. Class + 12 tests deleted |
+| 3 | Unwrap a pooled `Connection` to a `DriverConnection` | `getNativeConnection()` returns raw PDO, not a DBAL type. Would have failed at runtime |
+| 4 | Swap the connection to isolate multi-database tenants | Necessary but **not sufficient**: the identity map still served the other tenant's row, and flushing wrote into the wrong database |
+| 5 | Filter returns `''` when unconfigured | Fail-open. `FilterCollection::disable()` discards the instance, so it silently reverted to unconfigured mid-run and returned every tenant's rows. Now throws |
+| 6 | `TenantContext` needs only `runFor()` | A request spans two events and cannot be a callback. Needed `enter()`/`leave()`. Found by PHPStan, not design |
+| 7 | Decorate the DBAL driver through DI | DoctrineBundle builds it from a class name, not a service. Middleware is the only seam |
+| 8 | `>=8.2` | Typed class constants are 8.3+. Install on 8.2 would parse-error |
+| 9 | `TenantMigrateCommand` + `TenantCreateCommand` | One generic `tenant:each`, so `doctrine/migrations` stays optional |
+
+Items 1–5 are the substantive ones, and four of the five are cases where the
+plan would have shipped something that *looked* correct: a filter that filters
+nothing, a pool that pools nothing, a connection swap that leaks anyway. That is
+the argument for the probe-then-build sequence and for mutation-testing each
+security control rather than trusting a green suite.
 
 ## 9. Testing
 
@@ -294,7 +361,9 @@ API is a coherent release. Phase 8 remains genuinely optional.
   - a session token from tenant A is rejected at tenant B (Phase 5 probe), with
     each of the two defences tested in isolation
   - permissions never cross tenants; a subject from another tenant is denied
-- CI matrix: PHP 8.2/8.3/8.4/8.5 × Symfony 7.4/8.1, plus `--prefer-lowest`.
+- CI matrix: PHP 8.3/8.4/8.5 × Symfony 7.4/8.1, plus `--prefer-lowest`.
+  **Not set up.** The suite has only ever run on PHP 8.5 / Symfony 8.1, so the
+  `^7.4` support claim is unverified — see §8.1.
   The cross-tenant auth suite runs against **both** identity models.
 - PHPStan level 8 (level 9 on `src/Tenant` and `src/Security`), PHP-CS-Fixer,
   Rector.

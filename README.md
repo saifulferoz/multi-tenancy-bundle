@@ -3,8 +3,20 @@
 Multi-tenancy for Symfony with tenant-safe defaults.
 
 Every isolation decision in this bundle was verified against real Doctrine and
-Symfony behaviour rather than assumed; the reasoning is recorded in
-[PLAN.md](PLAN.md) and the phase contracts.
+Symfony behaviour rather than assumed. The reasoning — including the places the
+original design turned out to be wrong — is recorded in:
+
+- [PLAN.md](PLAN.md) — architecture, phasing, **§8.1 outstanding work by risk**,
+  and **§8.2 where the design was wrong**
+- [PHASE-2-3-CONTRACTS.md](PHASE-2-3-CONTRACTS.md) — tenant context, resolvers,
+  discriminator isolation
+- [PHASE-4-CONTRACTS.md](PHASE-4-CONTRACTS.md) — multi-database isolation
+- [PHASE-5-AUTH-CONTRACTS.md](PHASE-5-AUTH-CONTRACTS.md) — per-tenant auth, RBAC
+- [PHASE-6-API-CONTRACTS.md](PHASE-6-API-CONTRACTS.md) — stateless API auth
+
+Each contract opens with a table reconciling what it specified against what
+actually shipped. Sections marked "not built" are real gaps, not oversights in
+the documentation.
 
 ## Status
 
@@ -17,6 +29,12 @@ Symfony behaviour rather than assumed; the reasoning is recorded in
 | Per-tenant auth & RBAC | done |
 | API (stateless) auth | done |
 | Per-tenant SSO (OIDC/SAML) | planned |
+
+**Not yet built, in rough order of risk** — see [PLAN.md §8.1](PLAN.md):
+Messenger tenant propagation (async handlers run under whatever tenant the
+worker last touched), cache key prefixing, `tenant:schema:audit`, heterogeneous
+platform detection, and a CI matrix. The suite has only ever run on PHP 8.5 and
+Symfony 8.1, so the `^7.4` support claim is unverified.
 
 ## Installation
 
