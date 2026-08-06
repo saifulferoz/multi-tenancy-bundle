@@ -403,6 +403,57 @@ disagreeing with the claim is a **403** rather than being silently resolved in
 favour of either side. Rejections name no tenant, so the endpoint cannot be used
 to enumerate tenants.
 
+### One identity-provider realm per tenant
+
+If each tenant has its own Keycloak realm (or equivalent), **the tenant claim
+inside a token is not sufficient on its own.** Any realm your application trusts
+can mint a token carrying any claim value, so a token signed by tenant B's realm
+and claiming `tenant: acme` is correctly signed and passes the claim check. Only
+the issuer distinguishes them.
+
+```yaml
+multi_tenancy:
+    security:
+        api:
+            issuer:
+                enabled: true
+```
+
+Then let the tenant entity carry its realm:
+
+```php
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAware;
+
+class Tenant implements TenantInterface, TenantIssuerAware
+{
+    #[ORM\Column(nullable: true)]
+    public ?string $issuer = null;   // https://kc.example.com/realms/acme
+
+    public function getIssuer(): ?string { return $this->issuer; }
+}
+```
+
+`TenantIssuerAssertionListener` runs at priority 5 — after the firewall, and
+*before* the claim assertion at 4 — so a token from the wrong provider is
+rejected before its claims are trusted for anything.
+
+Three behaviours worth knowing:
+
+- **A tenant expecting an issuer rejects a token that has none.** Accepting it
+  would make the check skippable by omitting the claim, which is exactly the
+  token an attacker would craft.
+- **The comparison is exact**, not a prefix — `…/realms/acme-evil` starts with
+  `…/realms/acme`.
+- **A tenant with no configured issuer is not enforced**, so tenants on a shared
+  realm still work; the claim check continues to apply to them.
+
+The issuer is read from the verified claims your authenticator left on the
+token — `claims`, `payload`, `jwt_payload` or `token_payload`, or the `iss`
+attribute directly. The bundle never parses the raw JWT itself: an unverified
+payload is attacker-controlled, and checking it would look like a control while
+being none. Point `issuer.provider` at your own service if the tenant-to-issuer
+mapping lives outside the entity.
+
 ## Cache
 
 Optional, off by default. Requires `symfony/cache`.
@@ -635,6 +686,10 @@ multi_tenancy:
             header_policy: require_match   # require_match | reject | ignore
             header_name: X-Tenant-Id
             require_claim: true      # a token with no tenant is not valid everywhere
+            issuer:
+                enabled: false   # validate `iss` against the tenant's realm
+                provider: ~      # service id; defaults to reading TenantIssuerAware
+                claim: iss
     doctrine:
         filter_name: tenant
         write_protection: true       # reject cross-tenant inserts/updates/deletes

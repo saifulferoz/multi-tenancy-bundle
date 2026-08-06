@@ -18,6 +18,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   subdomain resolver it never wanted or set a base domain it has no subdomains
   for.
 
+- Issuer validation for APIs (`security.api.issuer.enabled`). With one identity
+  provider realm per tenant - the usual Keycloak arrangement - the tenant claim
+  inside a token proves nothing on its own, because any trusted realm can mint a
+  token carrying any claim value. `TenantIssuerAssertionListener` compares the
+  verified `iss` against the tenant's expected issuer, and runs ahead of the
+  claim assertion so a token from the wrong provider is rejected before its
+  claims are trusted.
+
 ### Changed
 
 - The missing-membership-provider error now says when security was enabled by a

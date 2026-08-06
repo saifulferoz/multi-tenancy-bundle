@@ -176,6 +176,25 @@ final class Configuration implements ConfigurationInterface
                                     ->defaultTrue()
                                     ->info('Reject tokens carrying no tenant claim. A token with no tenant is not valid everywhere.')
                                 ->end()
+                                ->arrayNode('issuer')
+                                    ->addDefaultsIfNotSet()
+                                    ->info(
+                                        'Validates the token issuer against the tenant. Essential with one identity '
+                                        .'provider realm per tenant: any trusted realm can mint a token carrying any '
+                                        .'tenant claim, so only the issuer binds a token to a tenant.'
+                                    )
+                                    ->children()
+                                        ->booleanNode('enabled')->defaultFalse()->end()
+                                        ->scalarNode('provider')
+                                            ->defaultNull()
+                                            ->info(
+                                                'Service id implementing TenantIssuerProviderInterface. Defaults to '
+                                                .'reading the issuer off tenant entities implementing TenantIssuerAware.'
+                                            )
+                                        ->end()
+                                        ->scalarNode('claim')->defaultValue('iss')->end()
+                                    ->end()
+                                ->end()
                             ->end()
                         ->end()
                     ->end()

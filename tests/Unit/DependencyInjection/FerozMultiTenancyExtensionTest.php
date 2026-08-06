@@ -21,6 +21,9 @@ use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
 use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
 use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
 use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
@@ -455,6 +458,77 @@ final class FerozMultiTenancyExtensionTest extends TestCase
         ]);
 
         self::assertFalse($container->getDefinition(TenantMiddleware::class)->getArgument(2));
+    }
+
+    public function testIssuerValidationIsDisabledByDefault(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => [
+                'enabled' => true,
+                'membership_provider' => 'app.memberships',
+                'api' => ['enabled' => true],
+            ],
+        ]);
+
+        self::assertFalse($container->hasDefinition(TenantIssuerAssertionListener::class));
+    }
+
+    /**
+     * The issuer check must reject a token from the wrong provider before the
+     * claim check trusts anything inside it.
+     */
+    public function testIssuerValidationRunsBeforeTheClaimAssertion(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => [
+                'enabled' => true,
+                'membership_provider' => 'app.memberships',
+                'api' => ['enabled' => true, 'issuer' => ['enabled' => true]],
+            ],
+        ]);
+
+        $issuer = $container->getDefinition(TenantIssuerAssertionListener::class)
+            ->getTag('kernel.event_listener')[0]['priority'];
+        $claim = $container->getDefinition(ApiTenantAssertionListener::class)
+            ->getTag('kernel.event_listener')[0]['priority'];
+
+        self::assertGreaterThan($claim, $issuer);
+    }
+
+    public function testIssuerValidationDefaultsToTheEntityProvider(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => [
+                'enabled' => true,
+                'membership_provider' => 'app.memberships',
+                'api' => ['enabled' => true, 'issuer' => ['enabled' => true]],
+            ],
+        ]);
+
+        self::assertSame(
+            EntityTenantIssuerProvider::class,
+            (string) $container->getAlias(TenantIssuerProviderInterface::class),
+        );
+    }
+
+    public function testIssuerProviderCanBeReplaced(): void
+    {
+        $container = $this->build([
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+            'security' => [
+                'enabled' => true,
+                'membership_provider' => 'app.memberships',
+                'api' => ['enabled' => true, 'issuer' => ['enabled' => true, 'provider' => 'app.issuers']],
+            ],
+        ]);
+
+        self::assertSame(
+            'app.issuers',
+            (string) $container->getAlias(TenantIssuerProviderInterface::class),
+        );
     }
 
     public function testContainerCompiles(): void

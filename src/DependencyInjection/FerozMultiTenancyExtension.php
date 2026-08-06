@@ -25,6 +25,10 @@ use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
 use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerExtractor;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
 use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
 use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractor;
 use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractorInterface;
@@ -86,7 +90,7 @@ final class FerozMultiTenancyExtension extends Extension
          *     security: array{
          *         enabled: bool,
          *         membership_provider: string|null,
-         *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+         *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool, issuer: array{enabled: bool, provider: string|null, claim: string}}
          *     },
          *     doctrine: array{filter_name: string, write_protection: bool}
          * } $config
@@ -108,7 +112,7 @@ final class FerozMultiTenancyExtension extends Extension
      *     security: array{
      *         enabled: bool,
      *         membership_provider: string|null,
-     *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+     *         api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool, issuer: array{enabled: bool, provider: string|null, claim: string}}
      *     },
      *     doctrine: array{filter_name: string, write_protection: bool}
      * } $config
@@ -178,7 +182,7 @@ final class FerozMultiTenancyExtension extends Extension
      * @param array{
      *     enabled: bool,
      *     membership_provider: string|null,
-     *     api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
+     *     api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool, issuer: array{enabled: bool, provider: string|null, claim: string}}
      * } $security
      */
     private function registerSecurity(
@@ -244,7 +248,13 @@ final class FerozMultiTenancyExtension extends Extension
     }
 
     /**
-     * @param array{enabled: bool, header_policy: string, header_name: string, require_claim: bool} $api
+     * @param array{
+     *     enabled: bool,
+     *     header_policy: string,
+     *     header_name: string,
+     *     require_claim: bool,
+     *     issuer: array{enabled: bool, provider: string|null, claim: string}
+     * } $api
      */
     private function registerApiSecurity(ContainerBuilder $container, array $api): void
     {
@@ -269,6 +279,48 @@ final class FerozMultiTenancyExtension extends Extension
             'priority' => 4,
         ]);
         $container->setDefinition(ApiTenantAssertionListener::class, $listener);
+
+        if ($api['issuer']['enabled']) {
+            $this->registerIssuerValidation($container, $api['issuer']);
+        }
+    }
+
+    /**
+     * @param array{enabled: bool, provider: string|null, claim: string} $issuer
+     */
+    private function registerIssuerValidation(ContainerBuilder $container, array $issuer): void
+    {
+        $container->setDefinition(
+            TenantIssuerExtractor::class,
+            new Definition(TenantIssuerExtractor::class, [$issuer['claim']]),
+        );
+
+        if (null === $issuer['provider']) {
+            $container->setDefinition(
+                EntityTenantIssuerProvider::class,
+                new Definition(EntityTenantIssuerProvider::class),
+            );
+            $container->setAlias(TenantIssuerProviderInterface::class, EntityTenantIssuerProvider::class);
+        } else {
+            $container->setAlias(TenantIssuerProviderInterface::class, $issuer['provider']);
+        }
+
+        $definition = new Definition(TenantIssuerAssertionListener::class, [
+            new Reference('security.token_storage'),
+            new Reference(TenantContextInterface::class),
+            new Reference(TenantIssuerExtractor::class),
+            new Reference(TenantIssuerProviderInterface::class),
+            new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+        ]);
+        // Priority 5: after the firewall (8), and ahead of the claim assertion
+        // (4), so a token from the wrong provider is rejected before its claims
+        // are trusted for anything.
+        $definition->addTag('kernel.event_listener', [
+            'event' => 'kernel.request',
+            'method' => 'onKernelRequest',
+            'priority' => 5,
+        ]);
+        $container->setDefinition(TenantIssuerAssertionListener::class, $definition);
     }
 
     /**
