@@ -29,8 +29,9 @@ that handles them, and pinned down by `tests/Security/`.
 | Cache key prefixing | done |
 | Schema audit command | done |
 | Heterogeneous platform detection | done |
+| Per-tenant issuer validation (Keycloak realms) | done |
 
-Everything above ships in 1.0.0.
+Everything above ships in 1.1.0.
 
 **Not yet built** — see [PLAN.md §8.1](PLAN.md): per-tenant SSO (OIDC/SAML),
 schema-per-tenant isolation, a serialization leak guard, and an API response

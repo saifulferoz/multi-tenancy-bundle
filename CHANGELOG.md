@@ -5,6 +5,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-08-06
+
 ### Added
 
 - `TenantOwnedTrait` supplies the tenant column and accessor, so a tenant-scoped
@@ -17,7 +19,6 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `preset: api` removes the need for an API-first application to disable a
   subdomain resolver it never wanted or set a base domain it has no subdomains
   for.
-
 - Issuer validation for APIs (`security.api.issuer.enabled`). With one identity
   provider realm per tenant - the usual Keycloak arrangement - the tenant claim
   inside a token proves nothing on its own, because any trusted realm can mint a
