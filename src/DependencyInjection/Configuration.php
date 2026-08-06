@@ -17,7 +17,23 @@ final class Configuration implements ConfigurationInterface
         $treeBuilder = new TreeBuilder(self::ROOT);
 
         $treeBuilder->getRootNode()
+            // Applied before validation so anything the application states
+            // explicitly still wins - a preset that overrode real config would
+            // be worse than no preset at all.
+            ->beforeNormalization()
+                ->always(static function (mixed $config): mixed {
+                    return \is_array($config) ? Preset::apply($config) : $config;
+                })
+            ->end()
             ->children()
+                ->enumNode('preset')
+                    ->values(array_map(static fn (Preset $p): string => $p->value, Preset::cases()))
+                    ->defaultNull()
+                    ->info(
+                        'Starting point for a common deployment shape. Every key it sets can be '
+                        .'overridden by stating it explicitly; see Preset for what each one does.'
+                    )
+                ->end()
                 ->enumNode('strategy')
                     ->values(['discriminator', 'database', 'none'])
                     ->defaultValue('discriminator')

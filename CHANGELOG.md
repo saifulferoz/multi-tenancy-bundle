@@ -5,6 +5,25 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- `TenantOwnedTrait` supplies the tenant column and accessor, so a tenant-scoped
+  entity needs one attribute, one interface and one `use` rather than repeating
+  four things per entity. It also makes `TenantOwnedInterface` hard to forget,
+  which matters because forgetting it silently disables the voter's ownership
+  check.
+- `preset: api` and `preset: web` configuration presets. A preset only fills in
+  keys the application did not state, so explicit configuration always wins.
+  `preset: api` removes the need for an API-first application to disable a
+  subdomain resolver it never wanted or set a base domain it has no subdomains
+  for.
+
+### Changed
+
+- The missing-membership-provider error now says when security was enabled by a
+  preset rather than by the application, since the application never wrote
+  `security.enabled` itself.
+
 ## [1.0.0] - 2026-08-05
 
 First stable release.

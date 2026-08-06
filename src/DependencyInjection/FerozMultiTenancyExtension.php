@@ -71,6 +71,7 @@ final class FerozMultiTenancyExtension extends Extension
     public function load(array $configs, ContainerBuilder $container): void
     {
         /** @var array{
+         *     preset: string|null,
          *     strategy: string,
          *     unmarked_entities: string,
          *     database: array{dsn_template: string|null, max_connections: int},
@@ -99,6 +100,7 @@ final class FerozMultiTenancyExtension extends Extension
 
     /**
      * @param array{
+     *     preset: string|null,
      *     unmarked_entities: string,
      *     registry: array{entity: string|null, identifier_field: string},
      *     cache: array{enabled: bool, pools: list<string>, shared_prefix: string},
@@ -159,7 +161,7 @@ final class FerozMultiTenancyExtension extends Extension
         $this->registerCommands($container);
         $this->registerCache($container, $config['cache']);
         $this->registerMessenger($container, $config['messenger']);
-        $this->registerSecurity($container, $config['security']);
+        $this->registerSecurity($container, $config['security'], Preset::Api->value === $config['preset']);
 
         if ($config['doctrine']['write_protection']) {
             $writeListener = new Definition(TenantWriteListener::class, [
@@ -179,7 +181,11 @@ final class FerozMultiTenancyExtension extends Extension
      *     api: array{enabled: bool, header_policy: string, header_name: string, require_claim: bool}
      * } $security
      */
-    private function registerSecurity(ContainerBuilder $container, array $security): void
+    private function registerSecurity(
+        ContainerBuilder $container,
+        array $security,
+        bool $presetEnabledSecurity = false,
+    ): void
     {
         if (!$security['enabled']) {
             return;
@@ -195,11 +201,16 @@ final class FerozMultiTenancyExtension extends Extension
         $providerId = $security['membership_provider'];
 
         if (null === $providerId) {
-            throw new InvalidConfigurationException(
-                'multi_tenancy.security.membership_provider must name a service implementing '
-                .TenantMembershipProviderInterface::class.'. Authorization derives from the membership, '
-                .'so there is no safe default.'
-            );
+            throw new InvalidConfigurationException(sprintf(
+                'multi_tenancy.security.membership_provider must name a service implementing %s. '
+                .'Authorization derives from the membership, so there is no safe default.%s',
+                TenantMembershipProviderInterface::class,
+                // Security is on implicitly under this preset, so say so - the
+                // application never wrote security.enabled itself.
+                $presetEnabledSecurity
+                    ? ' Security is enabled by preset: api; set security.enabled: false to turn it off.'
+                    : '',
+            ));
         }
 
         $container->setAlias(TenantMembershipProviderInterface::class, $providerId);

@@ -37,5 +37,8 @@ abstract class DoctrineTestCase extends TestCase
         $connection->executeStatement(
             'CREATE TABLE tenant (id INTEGER PRIMARY KEY, identifier TEXT NOT NULL UNIQUE, active INTEGER NOT NULL)'
         );
+        $connection->executeStatement(
+            'CREATE TABLE trait_note (id INTEGER PRIMARY KEY, tenant_id INTEGER, body TEXT NOT NULL)'
+        );
     }
 }

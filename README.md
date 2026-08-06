@@ -51,9 +51,9 @@ return [
 ```
 
 ```yaml
-# config/packages/multi_tenancy.yaml
+# config/packages/multi_tenancy.yaml — subdomain-per-tenant web app
 multi_tenancy:
-    strategy: discriminator
+    preset: web
     registry:
         entity: App\Entity\Tenant
     resolvers:
@@ -61,9 +61,25 @@ multi_tenancy:
             base_domain: app.example.com
 ```
 
-`base_domain` is required. The tenant label is found by stripping this suffix;
-guessing it by counting dots breaks on multi-label suffixes such as `co.uk` and
-on staging hosts like `acme.staging.app.example.com`.
+```yaml
+# config/packages/multi_tenancy.yaml — token-authenticated API
+multi_tenancy:
+    preset: api
+    registry:
+        entity: App\Entity\Tenant
+    security:
+        membership_provider: App\Security\MembershipProvider
+```
+
+A preset is a starting point, not a lock: **every key it sets can be overridden
+by stating it explicitly.** `preset: api` turns off subdomain resolution and
+turns on the API tenant assertion, so an API-first application never configures
+a base domain for subdomains it does not have.
+
+For the web preset, `base_domain` is required. The tenant label is found by
+stripping this suffix; guessing it by counting dots breaks on multi-label
+suffixes such as `co.uk` and on staging hosts like
+`acme.staging.app.example.com`.
 
 ## The tenant entity
 
@@ -109,19 +125,32 @@ runtime because silently leaving an entity unfiltered is how tenant leaks ship.
 ```php
 use Feroz\MultiTenancyBundle\Doctrine\Attribute\TenantAware;
 use Feroz\MultiTenancyBundle\Doctrine\Attribute\TenantShared;
+use Feroz\MultiTenancyBundle\Doctrine\TenantOwnedTrait;
+use Feroz\MultiTenancyBundle\Security\TenantOwnedInterface;
 
 #[ORM\Entity]
-#[TenantAware]                      // scoped to one tenant
-class Invoice
+#[TenantAware]                                  // scoped to one tenant
+class Invoice implements TenantOwnedInterface
 {
-    #[ORM\Column(name: 'tenant_id')]
-    public ?int $tenantId = null;   // assigned automatically on insert
+    use TenantOwnedTrait;                       // column + accessor
 }
 
 #[ORM\Entity]
-#[TenantShared]                     // global reference data
+#[TenantShared]                                 // global reference data
 class Currency {}
 ```
+
+`TenantOwnedTrait` supplies the mapped `tenant_id` column and the accessor the
+permission voter needs, so tenancy costs one attribute, one interface and one
+`use` per entity rather than the same four things written out each time.
+
+**Implement `TenantOwnedInterface` on anything you pass to `isGranted()`.**
+Without it the voter cannot tell a tenant-owned subject from a value object, so
+its ownership check silently degrades to "permission alone". The trait exists
+largely to make that hard to forget.
+
+Bring your own column instead with `#[TenantAware(field: 'ownerId')]` if you
+need a different name or a non-integer tenant key.
 
 Marking is inherited, so a subclass cannot escape it. For incremental adoption
 on an existing codebase:
@@ -573,6 +602,7 @@ data source while leaving the identity map populated.
 
 ```yaml
 multi_tenancy:
+    preset: ~                        # api | web — a starting point, always overridable
     strategy: discriminator          # discriminator | database | none
     unmarked_entities: strict        # strict | allow
     database:                        # strategy: database only
