@@ -13,8 +13,7 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
  *
  * Read-side only, and SQL-level only: any path answered from the identity map
  * issues no SQL and is therefore unfiltered. TenantContext::runFor() clears the
- * EntityManager around every switch for exactly this reason - see
- * PHASE-2-3-CONTRACTS.md section 0.
+ * EntityManager around every switch for exactly this reason.
  *
  * @internal call via TenantContext::runFor(), never directly
  */

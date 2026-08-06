@@ -9,7 +9,3 @@
 /phpunit.xml.dist   export-ignore
 /phpstan.dist.neon  export-ignore
 /PLAN.md            export-ignore
-/PHASE-2-3-CONTRACTS.md  export-ignore
-/PHASE-4-CONTRACTS.md    export-ignore
-/PHASE-5-AUTH-CONTRACTS.md export-ignore
-/PHASE-6-API-CONTRACTS.md  export-ignore

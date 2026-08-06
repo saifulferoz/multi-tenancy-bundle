@@ -17,7 +17,7 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
  * and the header to be stripped at the edge.
  *
  * On authenticated API requests the token claim is authoritative and this
- * header is at most advisory - see PHASE-6-API-CONTRACTS.md section 2.
+ * header is at most advisory - see ApiTenantAssertionListener.
  */
 final class HeaderTenantResolver implements TenantResolverInterface
 {

@@ -16,7 +16,7 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
  * Registered at kernel.request priority 24: after RouterListener (32) and
  * before the firewall (8). Resolving later would leave the security layer
  * reloading a user with no tenant context, degrading every membership check to
- * identity-only - see PHASE-5-AUTH-CONTRACTS.md section 1.
+ * identity-only - see TenantUserProvider.
  *
  * Deliberately does not consult the security token: at priority 24 no token
  * exists yet. Resolution is strictly request-derived.

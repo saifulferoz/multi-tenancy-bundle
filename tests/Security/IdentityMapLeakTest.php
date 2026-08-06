@@ -12,7 +12,7 @@ use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantFilter;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
- * Regression tests for the central finding of PHASE-2-3-CONTRACTS.md section 0.
+ * Regression tests for the central Doctrine finding behind this bundle.
  *
  * Doctrine SQL filters are applied when generating SQL. Any read answered from
  * the UnitOfWork identity map issues no SQL, so no filter runs. The identity

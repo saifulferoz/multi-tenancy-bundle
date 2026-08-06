@@ -126,8 +126,7 @@ entities marked `#[TenantAware]`.
 Build this one first — not because it is the simplest, but because it is where
 the security bugs live, and everything downstream benefits from the tests.
 
-Known sharp edges, each needs a test (all verified against ORM 3.5 — see
-[PHASE-2-3-CONTRACTS.md](PHASE-2-3-CONTRACTS.md) §0):
+Known sharp edges, each needs a test (all verified against ORM 3.5 by probe):
 - **Filters do not apply to `EntityManager::find()` on an identity-map hit.**
   Confirmed by probe: a previously loaded entity of another tenant is returned
   with no SQL issued, so no filter runs. Mitigation: `clear()` on switch, owned by
@@ -147,7 +146,7 @@ A `TenantConnectionFactory` produces a DBAL connection per tenant from a DSN
 template (`mysql://…/tenant_%identifier%`) or from per-tenant credentials in the
 registry.
 
-Verified against DBAL 4.4.4 — see [PHASE-4-CONTRACTS.md](PHASE-4-CONTRACTS.md):
+Verified against DBAL 4.4.4 by probe:
 - Wrap the default connection in a proxy whose underlying connection is swapped
   on `activate()`. Do **not** rebuild the EntityManager per request — expensive
   and it breaks any service holding an EM reference.
@@ -203,8 +202,7 @@ Security notes to carry into implementation:
 
 ## 5. Per-tenant authentication & authorization
 
-Full contracts in [PHASE-5-AUTH-CONTRACTS.md](PHASE-5-AUTH-CONTRACTS.md).
-Verified against symfony/security 8.1.
+Verified against symfony/security 8.1 by probe.
 
 - **Symfony tokens carry no tenant.** Probe: a serialized token holds the user
   identifier, roles, and firewall name — nothing else. With a shared session
@@ -230,7 +228,6 @@ Verified against symfony/security 8.1.
 
 ## 6. API (stateless) requests
 
-Full contracts in [PHASE-6-API-CONTRACTS.md](PHASE-6-API-CONTRACTS.md).
 "Tenant-wise response" = authenticate and authorize the API caller correctly per
 tenant; the response *schema* is identical for all tenants.
 

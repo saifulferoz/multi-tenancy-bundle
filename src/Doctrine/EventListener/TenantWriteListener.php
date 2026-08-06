@@ -22,7 +22,7 @@ use Psr\Log\LoggerInterface;
  *
  * Updates matter as much as inserts: an entity loaded under one tenant and
  * flushed under another writes across the tenant boundary. That is the failure
- * mode probed in PHASE-4-CONTRACTS.md section 1, where a correct connection
+ * mode probed for the multi-database strategy, where a correct connection
  * swap still corrupted the wrong database.
  */
 final class TenantWriteListener

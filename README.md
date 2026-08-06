@@ -10,16 +10,10 @@ original design turned out to be wrong — is recorded in:
 
 - [PLAN.md](PLAN.md) — architecture, phasing, **§8.1 outstanding work by risk**,
   and **§8.2 where the design was wrong**
-- [PHASE-2-3-CONTRACTS.md](PHASE-2-3-CONTRACTS.md) — tenant context, resolvers,
-  discriminator isolation
-- [PHASE-4-CONTRACTS.md](PHASE-4-CONTRACTS.md) — multi-database isolation
-- [PHASE-5-AUTH-CONTRACTS.md](PHASE-5-AUTH-CONTRACTS.md) — per-tenant auth, RBAC
-- [PHASE-6-API-CONTRACTS.md](PHASE-6-API-CONTRACTS.md) — stateless API auth
 - [CHANGELOG.md](CHANGELOG.md) — what shipped in each release
 
-Each contract opens with a table reconciling what it specified against what
-actually shipped. Sections marked "not built" are real gaps, not oversights in
-the documentation.
+The sharp edges that drove each decision are documented inline, next to the code
+that handles them, and pinned down by `tests/Security/`.
 
 ## Status
 
