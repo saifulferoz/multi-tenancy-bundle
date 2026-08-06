@@ -18,6 +18,12 @@ final class TenantFilterInitializer
 {
     public function __construct(private readonly TenantMetadataRegistry $registry)
     {
+        // Installed here as well as on the events below, because plenty of code
+        // reaches the EntityManager without either firing: functional tests,
+        // data fixtures, Messenger workers between messages. Those all hit an
+        // unconfigured filter, which fails closed - correct, but useless if
+        // there was never an opportunity to configure it.
+        $this->install();
     }
 
     public function onKernelRequest(): void

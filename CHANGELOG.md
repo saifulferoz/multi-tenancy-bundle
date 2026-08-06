@@ -26,6 +26,17 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   claim assertion so a token from the wrong provider is rejected before its
   claims are trusted.
 
+### Fixed
+
+- The tenant filter's metadata registry is now installed when
+  `TenantFilterInitializer` is constructed, and `DiscriminatorIsolationStrategy`
+  takes one so the registry is guaranteed present before the filter can be
+  enabled. Previously it was installed only on `kernel.request` and
+  `console.command`, so anything reaching the EntityManager outside those -
+  functional tests, data fixtures, Messenger workers between messages - hit an
+  unconfigured filter and got `MisconfiguredFilterException`. Failing closed was
+  correct, but nothing had offered an opportunity to configure it.
+
 ### Changed
 
 - The missing-membership-provider error now says when security was enabled by a

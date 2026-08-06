@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Isolation\Discriminator;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
@@ -23,7 +24,13 @@ final class DiscriminatorIsolationStrategy implements TenantIsolationStrategyInt
         private readonly EntityManagerInterface $entityManager,
         private readonly string $filterName = 'tenant',
         private readonly string $parameterName = 'tenant_id',
+        // Not used directly: injecting it guarantees the filter's metadata
+        // registry is installed before this strategy can enable the filter.
+        // The initializer also listens on kernel.request and console.command,
+        // but neither fires in a functional test or a data fixture.
+        ?TenantFilterInitializer $filterInitializer = null,
     ) {
+        $filterInitializer?->install();
     }
 
     public function activate(TenantInterface $tenant): void

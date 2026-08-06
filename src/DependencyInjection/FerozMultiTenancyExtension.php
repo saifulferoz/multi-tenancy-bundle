@@ -13,6 +13,7 @@ use Feroz\MultiTenancyBundle\Command\TenantRunner;
 use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
+use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
 use Feroz\MultiTenancyBundle\EventListener\TenantRequestListener;
@@ -540,6 +541,7 @@ final class FerozMultiTenancyExtension extends Extension
                     new Reference('doctrine.orm.entity_manager'),
                     $config['doctrine']['filter_name'],
                     TenantFilter::PARAMETER,
+                    new Reference(TenantFilterInitializer::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
                 ]),
             );
             $container->setAlias(TenantIsolationStrategyInterface::class, DiscriminatorIsolationStrategy::class);
