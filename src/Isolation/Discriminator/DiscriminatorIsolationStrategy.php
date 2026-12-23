@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
 use Feroz\MultiTenancyBundle\Isolation\TenantFilterActivator;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
+use Feroz\MultiTenancyBundle\Tenant\SharedOwner;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
 /**
@@ -28,8 +29,9 @@ final readonly class DiscriminatorIsolationStrategy implements TenantIsolationSt
         string $filterName = 'tenant',
         string $parameterName = 'tenant_id',
         ?TenantFilterInitializer $filterInitializer = null,
+        ?SharedOwner $sharedOwner = null,
     ) {
-        $this->filter = new TenantFilterActivator($entityManager, $filterName, $parameterName, $filterInitializer);
+        $this->filter = new TenantFilterActivator($entityManager, $filterName, $parameterName, $filterInitializer, $sharedOwner);
     }
 
     public function activate(TenantInterface $tenant): void

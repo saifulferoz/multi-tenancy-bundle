@@ -12,12 +12,13 @@ final readonly class TenantMetadata
     private function __construct(
         public TenantMapping $mapping,
         public ?string $field = null,
+        public bool $readShared = false,
     ) {
     }
 
-    public static function aware(string $field): self
+    public static function aware(string $field, bool $readShared = false): self
     {
-        return new self(TenantMapping::Aware, $field);
+        return new self(TenantMapping::Aware, $field, $readShared);
     }
 
     public static function shared(): self

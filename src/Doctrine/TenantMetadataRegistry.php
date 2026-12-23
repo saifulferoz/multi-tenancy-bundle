@@ -54,7 +54,9 @@ final class TenantMetadataRegistry
         }
 
         if (null !== $aware) {
-            return TenantMetadata::aware($aware->newInstance()->field);
+            $attribute = $aware->newInstance();
+
+            return TenantMetadata::aware($attribute->field, $attribute->readShared);
         }
 
         // Inherited marking: a subclass of a marked entity stays marked.

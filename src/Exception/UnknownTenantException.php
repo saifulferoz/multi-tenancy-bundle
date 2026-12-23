@@ -14,4 +14,13 @@ final class UnknownTenantException extends \RuntimeException implements MultiTen
             substr($identifier, 0, 64),
         ));
     }
+
+    public static function forSharedOwner(string $identifier): self
+    {
+        return new self(\sprintf(
+            'Tenant "%s", set as multi_tenancy.shared_owner, is not in the registry. Create it, or '
+            .'leave shared_owner empty if tenants share no rows.',
+            substr($identifier, 0, 64),
+        ));
+    }
 }
