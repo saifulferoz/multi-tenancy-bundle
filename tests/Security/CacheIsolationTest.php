@@ -20,6 +20,10 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
  * A shared cache backend with unprefixed keys leaks across tenants, and no
  * amount of Doctrine filtering catches it: the ORM never sees the read.
  */
+#[CoversClass(UnscopedCacheClearException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantAwareCachePool::class)]
 #[CoversClass(TenantAwareCacheKeyGenerator::class)]
 final class CacheIsolationTest extends TestCase
@@ -204,7 +208,7 @@ final class CacheIsolationTest extends TestCase
         $this->context->runFor($this->acme, fn (): bool => $this->pool->clear());
 
         self::assertFalse($this->context->runFor($this->acme, fn (): bool => $this->pool->hasItem('k')));
-        self::assertSame('GLOBEX', $this->read($this->globex, 'k'), "clear() must not touch another tenant");
+        self::assertSame('GLOBEX', $this->read($this->globex, 'k'), 'clear() must not touch another tenant');
     }
 
     /**
@@ -221,6 +225,42 @@ final class CacheIsolationTest extends TestCase
         $this->expectException(UnscopedCacheClearException::class);
 
         $this->context->runFor($this->acme, fn (): bool => $pool->clear());
+    }
+
+    /**
+     * "a" + "b.stats" and "a.b" + "stats" must not end up as the same key.
+     */
+    public function testAnIdContainingTheSeparatorCannotReachAnotherTenant(): void
+    {
+        $this->store(new Tenant('a', 'first'), 'b.stats', 'FIRST-ONLY');
+
+        self::assertNull($this->read(new Tenant('a.b', 'second'), 'stats'));
+    }
+
+    public function testATenantNamedLikeTheSharedNamespaceIsStillSeparate(): void
+    {
+        $this->pool->save($this->pool->getItem('stats')->set('GLOBAL'));
+
+        self::assertNull($this->read(new Tenant('shared', 'shared'), 'stats'));
+    }
+
+    public function testItemsReadLaterStillBelongToTheTenantThatAskedForThem(): void
+    {
+        $this->store($this->acme, 'stats', 'ACME');
+        $this->store($this->globex, 'stats', 'GLOBEX');
+
+        $items = $this->context->runFor($this->acme, fn (): iterable => $this->pool->getItems(['stats']));
+
+        $values = $this->context->runFor($this->globex, static function () use ($items): array {
+            $values = [];
+            foreach ($items as $key => $item) {
+                $values[$key] = $item->get();
+            }
+
+            return $values;
+        });
+
+        self::assertSame(['stats' => 'ACME'], $values);
     }
 }
 

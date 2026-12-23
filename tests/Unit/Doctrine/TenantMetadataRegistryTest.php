@@ -7,12 +7,17 @@ namespace Feroz\MultiTenancyBundle\Tests\Unit\Doctrine;
 use Feroz\MultiTenancyBundle\Doctrine\Attribute\TenantAware;
 use Feroz\MultiTenancyBundle\Doctrine\Attribute\TenantShared;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMapping;
+use Feroz\MultiTenancyBundle\Doctrine\TenantMetadata;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
 use Feroz\MultiTenancyBundle\Exception\UnmarkedEntityException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(TenantMetadata::class)]
+#[CoversClass(TenantAware::class)]
+#[CoversClass(TenantShared::class)]
+#[CoversClass(UnmarkedEntityException::class)]
 #[CoversClass(TenantMetadataRegistry::class)]
 final class TenantMetadataRegistryTest extends TestCase
 {

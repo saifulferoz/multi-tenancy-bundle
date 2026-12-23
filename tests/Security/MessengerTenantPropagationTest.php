@@ -28,6 +28,14 @@ use Symfony\Component\Messenger\Stamp\ReceivedStamp;
  * not "no tenant", but a plausible-looking wrong one, so the handler reads and
  * writes real data belonging to another customer.
  */
+#[CoversClass(InactiveTenantException::class)]
+#[CoversClass(NoTenantStampException::class)]
+#[CoversClass(UnknownTenantException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(TenantStamp::class)]
+#[CoversClass(InMemoryTenantRegistry::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantMiddleware::class)]
 final class MessengerTenantPropagationTest extends TestCase
 {

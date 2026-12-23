@@ -14,7 +14,7 @@ final class MisconfiguredFilterException extends \LogicException implements Mult
 {
     public static function missingMetadataRegistry(string $filterClass): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             '%s has no metadata registry. It must be configured once at boot via '
             .'%s::setMetadataRegistry(); without it the filter cannot tell tenant-aware '
             .'entities from shared ones and would emit unfiltered queries.',
@@ -25,7 +25,7 @@ final class MisconfiguredFilterException extends \LogicException implements Mult
 
     public static function missingTenantField(string $className, string $field): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Entity "%s" is #[TenantAware] but has no mapped field "%s". Add the field, or point '
             .'the attribute at the correct one with #[TenantAware(field: ...)].',
             $className,

@@ -13,6 +13,9 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(InactiveTenantException::class)]
+#[CoversClass(ResolutionContext::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantResolverChain::class)]
 final class TenantResolverChainTest extends TestCase
 {
@@ -76,6 +79,16 @@ final class TenantResolverChainTest extends TestCase
         }
 
         self::assertFalse($fallback->wasCalled, 'must not fall through to a lower-priority resolver');
+    }
+
+    public function testAChainCanBeNestedInAnother(): void
+    {
+        $inner = new TenantResolverChain([new StubResolver(new Tenant(1, 'acme'))]);
+
+        self::assertSame(
+            'acme',
+            (new TenantResolverChain([$inner]))->resolve(ResolutionContext::empty())?->getIdentifier(),
+        );
     }
 }
 

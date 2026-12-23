@@ -59,7 +59,7 @@ final class TenantSchemaAuditCommand extends Command
         $this->render($io, 'Errors', $errors);
         $this->render($io, 'Warnings', $warnings);
 
-        $io->writeln(sprintf(
+        $io->writeln(\sprintf(
             '<comment>%d error(s), %d warning(s)</comment>',
             \count($errors),
             \count($warnings),
@@ -86,9 +86,9 @@ final class TenantSchemaAuditCommand extends Command
         $io->section($heading);
 
         foreach ($findings as $finding) {
-            $io->writeln(sprintf('<info>%s</info>', $finding->entityClass));
-            $io->writeln(sprintf('  %s', $finding->summary));
-            $io->writeln(sprintf('  <comment>%s</comment>', $finding->detail));
+            $io->writeln(\sprintf('<info>%s</info>', $finding->entityClass));
+            $io->writeln(\sprintf('  %s', $finding->summary));
+            $io->writeln(\sprintf('  <comment>%s</comment>', $finding->detail));
             $io->newLine();
         }
     }

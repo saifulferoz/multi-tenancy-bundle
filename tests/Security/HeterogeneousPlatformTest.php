@@ -13,6 +13,7 @@ use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * DBAL caches the platform on the Connection the first time it is asked, and
@@ -23,6 +24,9 @@ use PHPUnit\Framework\TestCase;
  * quoting without complaint, so the mismatch shows up as subtly wrong behaviour
  * rather than a syntax error.
  */
+#[CoversClass(TenantDsnResolver::class)]
+#[CoversClass(TenantSwitchingMiddleware::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantSwitchingDriver::class)]
 #[CoversClass(HeterogeneousPlatformException::class)]
 final class HeterogeneousPlatformTest extends TestCase
@@ -37,8 +41,7 @@ final class HeterogeneousPlatformTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), glob($this->dir.'/*.sqlite') ?: []);
-        @rmdir($this->dir);
+        (new Filesystem())->remove($this->dir);
     }
 
     private function driverFor(string $dsnTemplate): TenantSwitchingDriver
@@ -145,7 +148,7 @@ final class HeterogeneousPlatformTest extends TestCase
             $driver->switchTo(new Tenant($index + 1, $slug));
             $connection->close();
 
-            self::assertSame(1, (int) $connection->fetchOne('SELECT 1'));
+            self::assertSame(1, $connection->fetchOne('SELECT 1'));
         }
     }
 
@@ -165,5 +168,20 @@ final class HeterogeneousPlatformTest extends TestCase
         $this->expectException(HeterogeneousPlatformException::class);
 
         $connection->executeQuery('SELECT 1');
+    }
+
+    /**
+     * With a driver named on one side only there is nothing to compare, and
+     * refusing would break applications that configure a custom driver class.
+     */
+    public function testAnUnnamedDriverIsNotRejected(): void
+    {
+        $unnamedDefault = $this->driverFor('sqlite:///'.$this->dir.'/'.TenantDsnResolver::PLACEHOLDER.'.sqlite');
+        $unnamedDefault->switchTo(new Tenant(1, 'acme'));
+        self::assertSame(1, (new Connection([], $unnamedDefault))->fetchOne('SELECT 1'));
+
+        $unnamedAnywhere = $this->driverFor('//localhost/'.TenantDsnResolver::PLACEHOLDER);
+        $unnamedAnywhere->switchTo(new Tenant(1, 'acme'));
+        self::assertSame(1, (new Connection([], $unnamedAnywhere))->fetchOne('SELECT 1'));
     }
 }

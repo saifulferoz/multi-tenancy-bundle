@@ -85,7 +85,7 @@ final class TenantEachCommand extends TenantAwareCommand
         $commandLine = $input->getArgument('command_line');
 
         if ((bool) $input->getOption('dry-run')) {
-            $io->section(sprintf('Would run "%s" for:', $commandLine));
+            $io->section(\sprintf('Would run "%s" for:', $commandLine));
             $io->listing(array_map(static fn ($t): string => $t->getIdentifier(), $tenants));
 
             return Command::SUCCESS;
@@ -109,7 +109,7 @@ final class TenantEachCommand extends TenantAwareCommand
                 throw new \RuntimeException('Skipped: an earlier tenant failed.');
             }
 
-            $io->writeln(sprintf('<comment>[%s]</comment>', $tenant->getIdentifier()));
+            $io->writeln(\sprintf('<comment>[%s]</comment>', $tenant->getIdentifier()));
 
             // Buffer per tenant so one command's output cannot be mistaken for
             // another's when several run in sequence.
@@ -123,7 +123,7 @@ final class TenantEachCommand extends TenantAwareCommand
                     $failFast = true;
                 }
 
-                throw new \RuntimeException(sprintf('Command exited with code %d.', $exitCode));
+                throw new \RuntimeException(\sprintf('Command exited with code %d.', $exitCode));
             }
         });
 
@@ -153,25 +153,25 @@ final class TenantEachCommand extends TenantAwareCommand
             array_map(static fn (TenantRunResult $r): array => [
                 $r->tenant->getIdentifier(),
                 $r->successful ? '<info>ok</info>' : '<error>failed</error>',
-                sprintf('%.2fs', $r->durationSeconds),
+                \sprintf('%.2fs', $r->durationSeconds),
             ], $results),
         );
 
         if ([] === $failures) {
-            $io->success(sprintf('"%s" succeeded for %d tenant(s).', $commandLine, \count($results)));
+            $io->success(\sprintf('"%s" succeeded for %d tenant(s).', $commandLine, \count($results)));
 
             return Command::SUCCESS;
         }
 
         foreach ($failures as $failure) {
-            $io->writeln(sprintf(
+            $io->writeln(\sprintf(
                 '  <error>%s</error>: %s',
                 $failure->tenant->getIdentifier(),
                 $failure->error?->getMessage() ?? 'unknown error',
             ));
         }
 
-        $io->error(sprintf(
+        $io->error(\sprintf(
             '%d of %d tenant(s) failed. The others completed; re-run for the failures with --tenant.',
             \count($failures),
             \count($results),

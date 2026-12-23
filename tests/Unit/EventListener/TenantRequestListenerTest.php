@@ -18,6 +18,12 @@ use Symfony\Component\HttpKernel\Event\FinishRequestEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(SubdomainTenantResolver::class)]
+#[CoversClass(TenantResolverChain::class)]
+#[CoversClass(InMemoryTenantRegistry::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantRequestListener::class)]
 final class TenantRequestListenerTest extends TestCase
 {
@@ -41,7 +47,7 @@ final class TenantRequestListenerTest extends TestCase
     private function request(string $url, int $type = HttpKernelInterface::MAIN_REQUEST): RequestEvent
     {
         return new RequestEvent(
-            $this->createStub(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             Request::create($url),
             $type,
         );
@@ -50,7 +56,7 @@ final class TenantRequestListenerTest extends TestCase
     private function finish(RequestEvent $event, int $type = HttpKernelInterface::MAIN_REQUEST): FinishRequestEvent
     {
         return new FinishRequestEvent(
-            $this->createStub(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             $event->getRequest(),
             $type,
         );

@@ -19,8 +19,8 @@ use Doctrine\ORM\Query\Filter\SQLFilter;
 final class OrmConfigFactory
 {
     /**
-     * @param list<string>                     $entityPaths
-     * @param class-string<SQLFilter>|null     $filterClass
+     * @param list<string>                 $entityPaths
+     * @param class-string<SQLFilter>|null $filterClass
      */
     public static function create(array $entityPaths, ?string $filterClass = null): Configuration
     {

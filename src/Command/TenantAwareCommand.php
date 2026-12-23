@@ -85,7 +85,7 @@ abstract class TenantAwareCommand extends Command
             // Unknown identifiers abort before any work starts: a typo must not
             // quietly mean "one fewer tenant migrated".
             $tenants[] = $this->registry->findByIdentifier($identifier)
-                ?? throw new \InvalidArgumentException(sprintf('Unknown tenant "%s".', $identifier));
+                ?? throw new \InvalidArgumentException(\sprintf('Unknown tenant "%s".', $identifier));
         }
 
         return $tenants;

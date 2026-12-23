@@ -17,7 +17,7 @@ final class TenantDatabaseUnreachableException extends \RuntimeException impleme
     public static function forTenant(TenantInterface $tenant, \Throwable $previous): self
     {
         return new self(
-            sprintf('Database for tenant "%s" is unreachable.', $tenant->getIdentifier()),
+            \sprintf('Database for tenant "%s" is unreachable.', $tenant->getIdentifier()),
             previous: $previous,
         );
     }

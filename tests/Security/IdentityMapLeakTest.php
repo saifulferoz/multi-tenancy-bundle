@@ -24,6 +24,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * "unsafe" cases document the leak that exists without the clear, and the
  * "safe" cases prove runFor() closes it.
  */
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantContext::class)]
 #[CoversClass(DiscriminatorIsolationStrategy::class)]
 final class IdentityMapLeakTest extends DoctrineTestCase
@@ -54,7 +55,7 @@ final class IdentityMapLeakTest extends DoctrineTestCase
     public function testFilterScopesDqlToTheActiveTenant(): void
     {
         $titles = $this->context()->runFor(new Tenant(self::TENANT_A, 'acme'), function (): array {
-            $docs = $this->entityManager->createQuery('SELECT d FROM '.Doc::class.' d')->getResult();
+            $docs = $this->entityManager->getRepository(Doc::class)->findAll();
 
             return array_map(static fn (Doc $d): string => $d->title, $docs);
         });

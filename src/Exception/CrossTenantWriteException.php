@@ -17,7 +17,7 @@ final class CrossTenantWriteException extends \RuntimeException implements Multi
         string|int $entityTenant,
         string|int $activeTenant,
     ): self {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Refusing to flush "%s" owned by tenant "%s" while tenant "%s" is active.',
             $className,
             $entityTenant,
@@ -27,7 +27,7 @@ final class CrossTenantWriteException extends \RuntimeException implements Multi
 
     public static function withoutActiveTenant(string $className): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Refusing to flush tenant-aware entity "%s" with no active tenant: its tenant field '
             .'cannot be assigned or verified.',
             $className,

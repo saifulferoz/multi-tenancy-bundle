@@ -12,9 +12,14 @@ use Feroz\MultiTenancyBundle\Doctrine\Audit\AuditFinding;
 use Feroz\MultiTenancyBundle\Doctrine\Audit\AuditSeverity;
 use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\CompositeUniqueFields;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\CompositeUniqueSlug;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\ConstraintWithoutTenant;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\GloballyUniqueSlug;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\MissingTenantField;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\SharedLookup;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\SharedPointingAtTenantData;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Audit\Unmarked;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -26,6 +31,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * tenant-aware entity is correct for every query and fails only when a second
  * tenant picks a slug the first already used.
  */
+#[CoversClass(AuditFinding::class)]
+#[CoversClass(TenantMetadataRegistry::class)]
 #[CoversClass(TenantSchemaAuditor::class)]
 #[CoversClass(TenantSchemaAuditCommand::class)]
 final class TenantSchemaAuditTest extends TestCase
@@ -148,5 +155,67 @@ final class TenantSchemaAuditTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $exit);
         self::assertStringContainsString('No tenancy problems', $tester->getDisplay());
+    }
+
+    public function testAConstraintDeclaredByPropertyNameIsUnderstood(): void
+    {
+        self::assertSame([], $this->findingsFor(CompositeUniqueFields::class));
+    }
+
+    public function testANamedConstraintWithoutTheTenantIsAnError(): void
+    {
+        $findings = $this->findingsFor(ConstraintWithoutTenant::class);
+
+        self::assertSame(
+            ['Unique constraint "uniq_code" omits the tenant column', 'Association "lookup" points at shared entity '.SharedLookup::class],
+            array_map(static fn (AuditFinding $finding): string => $finding->summary, $findings),
+        );
+        self::assertStringContainsString('UNIQUE(tenant_id, code)', $findings[0]->detail);
+        self::assertSame(AuditSeverity::Warning, $findings[1]->severity);
+    }
+
+    public function testAnUnmarkedEntityIsReported(): void
+    {
+        self::assertStringContainsString('neither', $this->findingsFor(Unmarked::class)[0]->summary);
+    }
+
+    public function testAMissingTenantColumnIsReported(): void
+    {
+        self::assertStringContainsString('not mapped', $this->findingsFor(MissingTenantField::class)[0]->summary);
+    }
+
+    /**
+     * Tenants share no table, so neither a tenant column nor a composite key
+     * is needed. An entity saying nothing about tenancy is still an error.
+     */
+    public function testColumnsAreNotAuditedWithOneDatabasePerTenant(): void
+    {
+        $auditor = new TenantSchemaAuditor($this->entityManager, new TenantMetadataRegistry(), tenantsShareTables: false);
+
+        $errors = array_filter(
+            $auditor->audit(),
+            static fn (AuditFinding $finding): bool => AuditSeverity::Error === $finding->severity,
+        );
+
+        self::assertEqualsCanonicalizing(
+            [Unmarked::class, SharedPointingAtTenantData::class],
+            array_map(static fn (AuditFinding $finding): string => $finding->entityClass, array_values($errors)),
+        );
+    }
+
+    public function testWarningsFailOnlyUnderStrict(): void
+    {
+        $config = OrmConfigFactory::create([__DIR__.'/Fixtures/Warning']);
+        $entityManager = new EntityManager(
+            DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], $config),
+            $config,
+        );
+        $tester = new CommandTester(new TenantSchemaAuditCommand(
+            new TenantSchemaAuditor($entityManager, new TenantMetadataRegistry()),
+        ));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertStringContainsString('points at shared entity', $tester->getDisplay());
+        self::assertSame(Command::FAILURE, $tester->execute(['--strict' => true]));
     }
 }

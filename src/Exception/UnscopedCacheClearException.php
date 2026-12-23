@@ -14,7 +14,7 @@ final class UnscopedCacheClearException extends \LogicException implements Multi
 {
     public static function forPool(string $poolClass): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Refusing to clear the cache: "%s" is a plain PSR-6 pool, so clear() cannot be limited '
             .'to the active tenant and would wipe every tenant\'s entries. Wrap a %s (Symfony\'s '
             .'adapters implement it) or delete keys explicitly.',

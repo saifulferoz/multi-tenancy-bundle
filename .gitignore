@@ -2,6 +2,7 @@
 /composer.lock
 /.phpunit.cache/
 /.phpunit.result.cache
+/.php-cs-fixer.cache
 /var/
 
 # IDE configuration is per-developer, not per-project.

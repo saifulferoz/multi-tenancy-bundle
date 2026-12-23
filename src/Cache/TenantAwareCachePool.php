@@ -41,22 +41,15 @@ final class TenantAwareCachePool implements CacheItemPoolInterface
      */
     public function getItems(array $keys = []): iterable
     {
-        if ([] === $keys) {
-            return $this->decorated->getItems([]);
-        }
-
-        // Callers index the result by the key they passed in, so the prefix has
-        // to come back off on the way out. Returning prefixed keys here is the
-        // subtle failure: lookups silently miss rather than erroring.
-        $map = [];
+        // Prefixed here rather than inside the generator, which would run only
+        // when iterated and could by then see another tenant.
+        $callerKeys = [];
 
         foreach ($keys as $key) {
-            $map[$this->keys->prefixKey($key)] = $key;
+            $callerKeys[$this->keys->prefixKey($key)] = $key;
         }
 
-        foreach ($this->decorated->getItems(array_keys($map)) as $prefixed => $item) {
-            yield $map[$prefixed] ?? $this->keys->stripPrefix((string) $prefixed) => $item;
-        }
+        return self::restoreKeys($this->decorated->getItems(array_keys($callerKeys)), $callerKeys);
     }
 
     public function hasItem(string $key): bool
@@ -111,5 +104,23 @@ final class TenantAwareCachePool implements CacheItemPoolInterface
     public function commit(): bool
     {
         return $this->decorated->commit();
+    }
+
+    /**
+     * Callers index the result by the key they passed in, so the prefix has to
+     * come back off. Leaving it on makes lookups miss rather than fail.
+     *
+     * @param iterable<mixed>       $items      PSR-6 does not say how they are indexed
+     * @param array<string, string> $callerKeys
+     *
+     * @return iterable<string, CacheItemInterface>
+     */
+    private static function restoreKeys(iterable $items, array $callerKeys): iterable
+    {
+        foreach ($items as $item) {
+            if ($item instanceof CacheItemInterface && isset($callerKeys[$item->getKey()])) {
+                yield $callerKeys[$item->getKey()] => $item;
+            }
+        }
     }
 }

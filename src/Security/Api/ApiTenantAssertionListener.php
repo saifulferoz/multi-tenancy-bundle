@@ -7,8 +7,8 @@ namespace Feroz\MultiTenancyBundle\Security\Api;
 use Feroz\MultiTenancyBundle\Exception\TenantMismatchException;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 /**
  * Closes the confused-deputy gap on token-authenticated requests.

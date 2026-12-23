@@ -10,6 +10,6 @@ final class InactiveTenantException extends \RuntimeException implements MultiTe
 {
     public static function forTenant(TenantInterface $tenant): self
     {
-        return new self(sprintf('Tenant "%s" is not active.', $tenant->getIdentifier()));
+        return new self(\sprintf('Tenant "%s" is not active.', $tenant->getIdentifier()));
     }
 }

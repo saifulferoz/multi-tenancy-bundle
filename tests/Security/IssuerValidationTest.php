@@ -11,6 +11,7 @@ use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
 use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAware;
 use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerExtractor;
 use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
+use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -31,6 +32,10 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
  * by tenant B's realm and claiming `tenant: acme` is correctly signed and
  * passes the claim check. Only the issuer distinguishes them.
  */
+#[CoversClass(Tenant::class)]
+#[CoversClass(IssuerMismatchException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantIssuerAssertionListener::class)]
 #[CoversClass(TenantIssuerExtractor::class)]
 #[CoversClass(EntityTenantIssuerProvider::class)]
@@ -83,7 +88,7 @@ final class IssuerValidationTest extends TestCase
     private function event(): RequestEvent
     {
         return new RequestEvent(
-            $this->createStub(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             Request::create('https://api.example.com/v1/invoices'),
             HttpKernelInterface::MAIN_REQUEST,
         );
@@ -233,6 +238,28 @@ final class IssuerValidationTest extends TestCase
         $token->setAttribute('iss', self::ACME_REALM);
 
         self::assertSame(self::ACME_REALM, (new TenantIssuerExtractor())->extract($token));
+    }
+
+    /**
+     * The main request was already checked, with the same token.
+     */
+    public function testSubRequestsAreNotCheckedAgain(): void
+    {
+        $listener = $this->listener($this->token(['iss' => self::GLOBEX_REALM]));
+        $event = new RequestEvent(
+            self::createStub(HttpKernelInterface::class),
+            Request::create('/'),
+            HttpKernelInterface::SUB_REQUEST,
+        );
+
+        $this->context->runFor($this->acme, static fn () => $listener->onKernelRequest($event));
+
+        $this->expectNotToPerformAssertions();
+    }
+
+    public function testATenantThatStoresNoIssuerHasNone(): void
+    {
+        self::assertNull((new EntityTenantIssuerProvider())->getIssuer(new Tenant(1, 'acme')));
     }
 }
 

@@ -17,7 +17,7 @@ final class CrossTenantTokenException extends AuthenticationException implements
 {
     public static function mismatch(string|int $tokenTenant, string|int $activeTenant): self
     {
-        $exception = new self(sprintf(
+        $exception = new self(\sprintf(
             'Token was issued for tenant "%s" but tenant "%s" is active.',
             $tokenTenant,
             $activeTenant,

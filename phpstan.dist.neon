@@ -1,8 +1,13 @@
+includes:
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+
 parameters:
-    level: 8
+    level: max
     paths:
         - src
         - tests
+        - tools
     treatPhpDocTypesAsCertain: false
     ignoreErrors:
         # The bundle supports doctrine/orm ^3.0, but

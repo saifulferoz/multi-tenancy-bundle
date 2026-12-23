@@ -30,13 +30,16 @@
         "symfony/console": "^7.4 || ^8.0"
     },
     "require-dev": {
-        "phpunit/phpunit": "^11.5",
-        "symfony/framework-bundle": "^7.4 || ^8.0",
-        "symfony/var-exporter": "^7.4 || ^8.0",
-        "symfony/cache": "^7.4 || ^8.0",
+        "friendsofphp/php-cs-fixer": "^3.64",
         "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^11.5",
+        "symfony/cache": "^7.4 || ^8.0",
+        "symfony/framework-bundle": "^7.4 || ^8.0",
+        "symfony/messenger": "^7.4 || ^8.0",
         "symfony/security-bundle": "^7.4 || ^8.0",
-        "symfony/messenger": "^7.4 || ^8.0"
+        "symfony/var-exporter": "^7.4 || ^8.0"
     },
     "suggest": {
         "doctrine/migrations": "To fan schema migrations across tenants with tenant:each",
@@ -52,6 +55,32 @@
         "psr-4": {
             "Feroz\\MultiTenancyBundle\\Tests\\": "tests/"
         }
+    },
+    "scripts": {
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "stan": "phpstan analyse --memory-limit=1G",
+        "test": "phpunit",
+        "coverage": [
+            "@putenv XDEBUG_MODE=coverage",
+            "phpunit --coverage-clover var/clover.xml",
+            "@php tools/check-coverage.php var/clover.xml"
+        ],
+        "check": [
+            "@composer validate --strict --no-check-lock",
+            "@composer audit",
+            "@cs",
+            "@stan",
+            "@coverage"
+        ]
+    },
+    "scripts-descriptions": {
+        "cs": "Checks the coding standard",
+        "cs-fix": "Applies the coding standard",
+        "stan": "Runs static analysis",
+        "test": "Runs the tests",
+        "coverage": "Runs the tests and fails below 100% coverage (needs Xdebug or PCOV)",
+        "check": "Runs every check that CI runs"
     },
     "config": {
         "sort-packages": true

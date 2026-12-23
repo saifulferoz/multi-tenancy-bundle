@@ -31,7 +31,7 @@ that handles them, and pinned down by `tests/Security/`.
 | Heterogeneous platform detection | done |
 | Per-tenant issuer validation (Keycloak realms) | done |
 
-Everything above ships in 1.1.0.
+Released versions are listed in the [CHANGELOG](CHANGELOG.md).
 
 **Not yet built** — see [PLAN.md §8.1](PLAN.md): per-tenant SSO (OIDC/SAML),
 schema-per-tenant isolation, a serialization leak guard, and an API response
@@ -220,17 +220,66 @@ so this is the normal case rather than an edge case.
 One database, a `tenant_id` column on every `#[TenantAware]` entity, enforced by
 a Doctrine SQL filter on read and by a flush listener on write.
 
+The bundle registers and enables the filter itself, on the default entity
+manager. There is nothing to add to `doctrine.yaml`. If you declare a filter of
+your own under the same name (`doctrine.filter_name`), yours is used; extend
+`AbstractTenantFilter` so that it keeps the rule below.
+
+### Reads with no active tenant are refused
+
+With either strategy, reading a `#[TenantAware]` entity while no tenant is
+active throws `NoTenantResolvedException`. This holds before the first tenant is
+set and after a scope ends. Work that spans tenants, such as a report over all
+of them, loops over the registry and calls `runFor()` for each one.
+
+`#[TenantShared]` entities are readable at any time.
+
 ### `database`
 
-One database per tenant.
+One database per tenant, plus a central one that holds the tenant list.
 
 ```yaml
 multi_tenancy:
     strategy: database
     database:
-        dsn_template: 'mysql://user:pass@host/tenant_%identifier%'
+        dsn_template: 'mysql://user:pass@host/tenant_%%identifier%%'
         max_connections: 5
+    registry:
+        entity: App\Entity\Central\Tenant
+        entity_manager: central
 ```
+
+```yaml
+# config/packages/doctrine.yaml
+doctrine:
+    dbal:
+        default_connection: app
+        connections:
+            app: { url: '%env(DATABASE_URL)%' }             # switched per tenant
+            central: { url: '%env(CENTRAL_DATABASE_URL)%' }  # never switched
+    orm:
+        default_entity_manager: app
+        entity_managers:
+            app:
+                connection: app
+                mappings:
+                    Tenant: { type: attribute, dir: '%kernel.project_dir%/src/Entity/TenantData', prefix: App\Entity\TenantData }
+            central:
+                connection: central
+                mappings:
+                    Central: { type: attribute, dir: '%kernel.project_dir%/src/Entity/Central', prefix: App\Entity\Central }
+```
+
+**The tenant list needs its own entity manager**, on a connection that is not
+switched. Otherwise the list would be read from whichever tenant is active. The
+container does not build without it.
+
+**Double the percent signs** in YAML, because Symfony reads `%name%` as a
+parameter.
+
+**Entities still need `#[TenantAware]` or `#[TenantShared]`, but no tenant
+column.** The database already separates them. If a column is mapped, it is
+filled in and checked as in the other strategy.
 
 The `%identifier%` placeholder is required — without it every tenant would
 resolve to the same database, which is silent cross-tenant access rather than an
@@ -244,7 +293,12 @@ every `close()`, so a pool wrapped around the `Connection` would hold nothing.
 
 **Switching is refused while a transaction is open.** DBAL's `close()` discards
 an in-flight transaction and resets the nesting level without raising anything,
-so the writes would vanish silently.
+so the writes would vanish silently. If a scope ends with a transaction still
+open, the tenant's database is left anyway, the transaction is rolled back, and
+`ActiveTransactionException` says so.
+
+**An unreachable tenant database is an error**
+(`TenantDatabaseUnreachableException`), never a fallback to the default one.
 
 **All tenants must be on one database platform.** DBAL caches the platform on
 first use and never re-derives it, so a tenant on a different engine would get
@@ -478,8 +532,14 @@ caches (router, validator, container metadata) are written before any tenant is
 resolved and are global by design; namespacing them per tenant would break boot.
 Entries cached with no tenant active go under a separate `shared` namespace.
 
-Two things worth knowing:
+The decorated pool keeps the interfaces of the original, so autowiring
+`CacheInterface` or `TagAwareCacheInterface` still works.
 
+Three things worth knowing:
+
+- **Tags are shared between tenants.** Invalidating a tag drops the entries that
+  carry it for every tenant. Nothing leaks, but put the tenant in the tag if the
+  extra misses matter.
 - **The separator is `.`, not `:`.** PSR-6 reserves `{}()/\@:` in cache keys, so
   the conventional `tenant:acme:key` form throws on every call.
 - **`clear()` is scoped to the active tenant**, and is *refused* on a plain
@@ -497,7 +557,18 @@ multi_tenancy:
 ```
 
 The middleware stamps the active tenant on dispatch and re-establishes it for
-the duration of the handler on consumption.
+the duration of the handler on consumption. The bundle puts it first on every
+bus. To limit it to some of them, name them:
+
+```yaml
+multi_tenancy:
+    messenger:
+        enabled: true
+        buses: [command.bus]
+```
+
+Leave out a bus that receives messages from systems that know nothing of
+tenants.
 
 **Without it, a handler runs under whatever tenant the worker last touched.**
 That is worse than "no tenant": it is a plausible-looking *wrong* tenant, so the
@@ -640,7 +711,11 @@ data source while leaving the identity map populated.
 
 - **Raw DBAL bypasses the filter entirely.** Anything built with
   `Connection::executeQuery()` or the DBAL query builder is unfiltered. Use the
-  ORM, or scope such queries by hand.
+  ORM, or scope such queries by hand. Under `strategy: database` such a query
+  does reach the active tenant's database, but with no tenant active it runs on
+  the default database instead of being refused.
+- **Only the default entity manager is protected.** Entities on any other
+  manager are neither filtered nor switched.
 - **Unique constraints must include the tenant column.** A `UNIQUE(slug)` that
   should be `UNIQUE(tenant_id, slug)` breaks the first time two tenants pick the
   same slug. `tenant:schema:audit` finds these.
@@ -658,11 +733,12 @@ multi_tenancy:
     strategy: discriminator          # discriminator | database | none
     unmarked_entities: strict        # strict | allow
     database:                        # strategy: database only
-        dsn_template: ~              # must contain %identifier%
+        dsn_template: ~              # must contain %%identifier%%
         max_connections: 5
     registry:
         entity: ~                    # Doctrine entity implementing TenantInterface
         identifier_field: identifier
+        entity_manager: ~            # required with strategy: database
     resolvers:
         explicit:
             enabled: true            # --tenant, Messenger stamps, tests
@@ -679,6 +755,7 @@ multi_tenancy:
     messenger:
         enabled: false               # requires symfony/messenger
         require_stamp: true          # refuse messages with no tenant stamp
+        buses: []                    # bus ids; empty means all
     security:
         enabled: false               # requires symfony/security-bundle
         membership_provider: ~       # service id, required when enabled
@@ -714,9 +791,14 @@ combination runs in CI, including a lowest-dependency lane.
 
 ```bash
 composer install
-vendor/bin/phpunit
-vendor/bin/phpstan analyse
+composer check      # everything below, as CI runs it
+composer test
+composer coverage   # fails below 100% of lines and methods; needs Xdebug or PCOV
+composer stan       # PHPStan, level max with strict rules
+composer cs         # coding standard (@Symfony); composer cs-fix applies it
 ```
+
+`tests/Functional/` boots a real Symfony kernel for each strategy.
 
 The `tests/Security/` suite is the point of the project: it pins down the
 cross-tenant leaks, and each control was verified by mutation — breaking the

@@ -6,6 +6,7 @@ namespace Feroz\MultiTenancyBundle\Isolation\Discriminator;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
+use Feroz\MultiTenancyBundle\Isolation\TenantFilterActivator;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
@@ -18,35 +19,26 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
  *
  * @internal call via TenantContext::runFor(), never directly
  */
-final class DiscriminatorIsolationStrategy implements TenantIsolationStrategyInterface
+final readonly class DiscriminatorIsolationStrategy implements TenantIsolationStrategyInterface
 {
+    private TenantFilterActivator $filter;
+
     public function __construct(
-        private readonly EntityManagerInterface $entityManager,
-        private readonly string $filterName = 'tenant',
-        private readonly string $parameterName = 'tenant_id',
-        // Not used directly: injecting it guarantees the filter's metadata
-        // registry is installed before this strategy can enable the filter.
-        // The initializer also listens on kernel.request and console.command,
-        // but neither fires in a functional test or a data fixture.
+        EntityManagerInterface $entityManager,
+        string $filterName = 'tenant',
+        string $parameterName = 'tenant_id',
         ?TenantFilterInitializer $filterInitializer = null,
     ) {
-        $filterInitializer?->install();
+        $this->filter = new TenantFilterActivator($entityManager, $filterName, $parameterName, $filterInitializer);
     }
 
     public function activate(TenantInterface $tenant): void
     {
-        $this->entityManager
-            ->getFilters()
-            ->enable($this->filterName)
-            ->setParameter($this->parameterName, $tenant->getId());
+        $this->filter->bind($tenant);
     }
 
     public function deactivate(): void
     {
-        $filters = $this->entityManager->getFilters();
-
-        if ($filters->isEnabled($this->filterName)) {
-            $filters->disable($this->filterName);
-        }
+        $this->filter->unbind();
     }
 }

@@ -12,6 +12,7 @@ use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractor;
 use Feroz\MultiTenancyBundle\Security\TenantTokenAttributes;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantBoundToken;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,6 +32,12 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
  * for one tenant, presented at another tenant's host, is served as that other
  * tenant.
  */
+#[CoversClass(TenantMismatchException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(TenantClaimExtractor::class)]
+#[CoversClass(TenantTokenAttributes::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(ApiTenantAssertionListener::class)]
 final class ApiTenantAssertionTest extends TestCase
 {
@@ -89,7 +96,7 @@ final class ApiTenantAssertionTest extends TestCase
         }
 
         return new RequestEvent(
-            $this->createStub(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             $request,
             HttpKernelInterface::MAIN_REQUEST,
         );
@@ -241,7 +248,7 @@ final class ApiTenantAssertionTest extends TestCase
         $listener = $this->listener($this->tokenFor(1));
 
         $event = new RequestEvent(
-            $this->createStub(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             Request::create('https://api.example.com/v1/notes'),
             HttpKernelInterface::SUB_REQUEST,
         );
@@ -249,5 +256,14 @@ final class ApiTenantAssertionTest extends TestCase
         $this->context->runFor($this->globex, fn () => $listener->onKernelRequest($event));
 
         $this->expectNotToPerformAssertions();
+    }
+
+    public function testATenantBoundTokenClassIsRead(): void
+    {
+        $listener = $this->listener(new TenantBoundToken(new InMemoryUser('alice', 'x'), 1));
+
+        $this->expectException(TenantMismatchException::class);
+
+        $this->context->runFor($this->globex, fn () => $listener->onKernelRequest($this->event()));
     }
 }

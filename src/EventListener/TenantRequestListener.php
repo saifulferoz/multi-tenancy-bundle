@@ -44,9 +44,8 @@ final class TenantRequestListener
         $tenant = $this->resolver->resolve(ResolutionContext::fromRequest($event->getRequest()));
 
         if (null === $tenant) {
-            // No tenant: leave the context empty. Reads then fail closed rather
-            // than running unfiltered, because getTenant() throws and the write
-            // listener refuses tenant-aware entities without an active tenant.
+            // No tenant: leave the context empty. The tenant filter refuses to
+            // read tenant-aware entities, and the write listener to write them.
             return;
         }
 

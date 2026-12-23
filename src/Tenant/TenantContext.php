@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\Tenant;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Feroz\MultiTenancyBundle\Exception\InactiveTenantException;
 use Feroz\MultiTenancyBundle\Exception\NoTenantResolvedException;
 use Feroz\MultiTenancyBundle\Exception\UnflushedChangesException;
+use Feroz\MultiTenancyBundle\Isolation\SwitchGuardInterface;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Owns the tenant stack and, critically, the EntityManager clearing that makes
@@ -61,23 +62,12 @@ final class TenantContext implements TenantContextInterface, RequestScopedTenant
             throw InactiveTenantException::forTenant($tenant);
         }
 
-        $previous = $this->getTenantOrNull();
-
-        $this->switchTo($tenant, $previous);
+        $this->switchTo($tenant, $this->getTenantOrNull());
 
         try {
             return $fn();
         } finally {
-            array_pop($this->stack);
-            // Clearing on the way out matters as much as on the way in: leaving
-            // the inner tenant's entities in the identity map leaks them back
-            // into the outer tenant's scope.
-            $this->strategy->deactivate();
-            $this->clearEntityManager();
-
-            if (null !== $previous) {
-                $this->strategy->activate($previous);
-            }
+            $this->leave();
         }
     }
 
@@ -97,19 +87,32 @@ final class TenantContext implements TenantContextInterface, RequestScopedTenant
         }
 
         array_pop($this->stack);
-        $this->strategy->deactivate();
-        $this->clearEntityManager();
 
-        $previous = $this->getTenantOrNull();
+        try {
+            $this->strategy->deactivate();
+        } finally {
+            // Runs even when deactivate() reports a problem, or the outer scope
+            // would carry on with the inner tenant's entities and isolation.
+            // Clearing on the way out matters as much as on the way in: leaving
+            // the inner tenant's entities in the identity map leaks them back
+            // into the outer tenant's scope.
+            $this->clearEntityManager();
 
-        if (null !== $previous) {
-            $this->strategy->activate($previous);
+            $previous = $this->getTenantOrNull();
+
+            if (null !== $previous) {
+                $this->strategy->activate($previous);
+            }
         }
     }
 
     private function switchTo(TenantInterface $tenant, ?TenantInterface $previous): void
     {
         $this->assertNoUnflushedChanges();
+
+        if ($this->strategy instanceof SwitchGuardInterface) {
+            $this->strategy->assertCanSwitch();
+        }
 
         if (null !== $previous) {
             $this->strategy->deactivate();

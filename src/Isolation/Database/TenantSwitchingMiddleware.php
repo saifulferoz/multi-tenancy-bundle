@@ -49,9 +49,4 @@ final class TenantSwitchingMiddleware implements Middleware
             .'connection; resolve the connection before switching tenants.'
         );
     }
-
-    public function isInstalled(): bool
-    {
-        return null !== $this->driver;
-    }
 }

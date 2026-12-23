@@ -8,7 +8,7 @@ final class UnknownTenantException extends \RuntimeException implements MultiTen
 {
     public static function forIdentifier(string $identifier): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Tenant "%s" is not in the registry. It may have been removed after the message was '
             .'dispatched.',
             substr($identifier, 0, 64),

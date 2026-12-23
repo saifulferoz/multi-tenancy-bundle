@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Cache;
 
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
+use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
 /**
  * Builds the per-tenant cache key prefix.
@@ -37,25 +38,23 @@ final class TenantAwareCacheKeyGenerator
     {
         $tenant = $this->tenantContext->getTenantOrNull();
 
-        return null === $tenant
-            ? $this->sharedPrefix.self::SEPARATOR
-            : (string) $tenant->getId().self::SEPARATOR;
+        return (null === $tenant ? $this->sharedPrefix : $this->namespaceOf($tenant)).self::SEPARATOR;
+    }
+
+    /**
+     * Encodes the id so that no two tenants, and no tenant and the shared
+     * namespace, can produce the same key. Integer ids and UUIDs are unchanged.
+     */
+    private function namespaceOf(TenantInterface $tenant): string
+    {
+        $namespace = str_replace(self::SEPARATOR, '%2E', rawurlencode((string) $tenant->getId()));
+
+        // rawurlencode() never emits "%%", so this cannot clash either.
+        return $namespace === $this->sharedPrefix ? '%%'.$namespace : $namespace;
     }
 
     public function prefixKey(string $key): string
     {
         return $this->prefix().$key;
-    }
-
-    /**
-     * Strips the prefix so callers see the key they asked for.
-     */
-    public function stripPrefix(string $prefixedKey): string
-    {
-        $prefix = $this->prefix();
-
-        return str_starts_with($prefixedKey, $prefix)
-            ? substr($prefixedKey, \strlen($prefix))
-            : $prefixedKey;
     }
 }

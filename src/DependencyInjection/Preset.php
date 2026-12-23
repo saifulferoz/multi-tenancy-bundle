@@ -33,9 +33,9 @@ enum Preset: string
     case Web = 'web';
 
     /**
-     * @param array<string, mixed> $config
+     * @param array<array-key, mixed> $config
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public static function apply(array $config): array
     {
@@ -56,7 +56,7 @@ enum Preset: string
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function defaults(): array
     {
@@ -89,10 +89,10 @@ enum Preset: string
     /**
      * Recursive merge where the application's value always wins.
      *
-     * @param array<string, mixed> $defaults
-     * @param array<string, mixed> $explicit
+     * @param array<array-key, mixed> $defaults
+     * @param array<array-key, mixed> $explicit
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private static function merge(array $defaults, array $explicit): array
     {
@@ -104,9 +104,7 @@ enum Preset: string
             }
 
             if (\is_array($value) && \is_array($explicit[$key])) {
-                /** @var array<string, mixed> $nested */
-                $nested = $explicit[$key];
-                $explicit[$key] = self::merge($value, $nested);
+                $explicit[$key] = self::merge($value, $explicit[$key]);
             }
         }
 

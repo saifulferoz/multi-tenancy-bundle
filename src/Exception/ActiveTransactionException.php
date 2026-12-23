@@ -9,8 +9,8 @@ namespace Feroz\MultiTenancyBundle\Exception;
  *
  * DBAL's Connection::close() nulls the driver connection and resets the
  * transaction nesting level to zero without warning, so an in-flight
- * transaction is discarded silently and its writes are lost. Refusing the
- * switch is the only safe response.
+ * transaction is discarded silently and its writes are lost. Entering another
+ * tenant is therefore refused; leaving one cannot be, so it is reported.
  */
 final class ActiveTransactionException extends \LogicException implements MultiTenancyExceptionInterface
 {
@@ -22,4 +22,11 @@ final class ActiveTransactionException extends \LogicException implements MultiT
         );
     }
 
+    public static function onLeave(): self
+    {
+        return new self(
+            'A tenant scope ended with a transaction still open. It was rolled back and its writes '
+            .'are lost. Commit or roll back before the scope ends.'
+        );
+    }
 }

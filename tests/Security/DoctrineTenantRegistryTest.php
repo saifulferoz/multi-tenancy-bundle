@@ -7,10 +7,12 @@ namespace Feroz\MultiTenancyBundle\Tests\Security;
 use Feroz\MultiTenancyBundle\Exception\InvalidTenantRegistryException;
 use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
+use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Currency;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Note;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantEntity;
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(InvalidTenantRegistryException::class)]
 #[CoversClass(DoctrineTenantRegistry::class)]
 final class DoctrineTenantRegistryTest extends DoctrineTestCase
 {
@@ -147,5 +149,30 @@ final class DoctrineTenantRegistryTest extends DoctrineTestCase
         $registry = new DoctrineTenantRegistry($this->entityManager, TenantEntity::class, 'identifier');
 
         self::assertSame(1, $registry->findByIdentifier('acme')?->getId());
+    }
+
+    public function testLookupsAreRememberedUntilReset(): void
+    {
+        $registry = $this->registry();
+        $byIdentifier = $registry->findByIdentifier('acme');
+        $byId = $registry->findById(1);
+        $this->entityManager->getConnection()->executeStatement('DELETE FROM tenant');
+
+        self::assertSame($byIdentifier, $registry->findByIdentifier('acme'));
+        self::assertSame($byId, $registry->findById(1));
+
+        $this->entityManager->clear();
+        $registry->reset();
+
+        self::assertNull($registry->findByIdentifier('acme'));
+    }
+
+    public function testAnEntityThatIsNotATenantIsRejected(): void
+    {
+        $this->entityManager->getConnection()->executeStatement("INSERT INTO currency VALUES ('EUR', 'Euro')");
+
+        $this->expectException(InvalidTenantRegistryException::class);
+
+        (new DoctrineTenantRegistry($this->entityManager, Currency::class, 'code'))->findByIdentifier('EUR');
     }
 }

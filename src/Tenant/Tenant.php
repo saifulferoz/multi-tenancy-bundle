@@ -16,7 +16,7 @@ final readonly class Tenant implements TenantInterface
      * Identifiers reach DSN templates and, in the multi-database strategy,
      * CREATE DATABASE. Validation here is a security control, not hygiene.
      */
-    public const string IDENTIFIER_PATTERN = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/';
+    public const string IDENTIFIER_PATTERN = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/D';
 
     public function __construct(
         private string|int $id,
