@@ -31,7 +31,7 @@ final class HeaderTenantResolver implements TenantResolverInterface
 
     public function supports(ResolutionContext $context): bool
     {
-        return $context->isHttp() && $context->request?->headers->has($this->headerName);
+        return true === $context->request?->headers->has($this->headerName);
     }
 
     public function resolve(ResolutionContext $context): ?TenantInterface

@@ -8,4 +8,6 @@
 /.gitignore         export-ignore
 /phpunit.xml.dist   export-ignore
 /phpstan.dist.neon  export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/tools              export-ignore
 /PLAN.md            export-ignore

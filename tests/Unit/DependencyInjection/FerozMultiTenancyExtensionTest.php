@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection;
 
 use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
-use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePoolFactory;
 use Feroz\MultiTenancyBundle\Command\TenantSchemaAuditCommand;
+use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\SharedMiddlewarePass;
+use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantDoctrinePass;
 use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantFilterPass;
+use Feroz\MultiTenancyBundle\DependencyInjection\CompilerPass\TenantMessengerPass;
 use Feroz\MultiTenancyBundle\DependencyInjection\FerozMultiTenancyExtension;
 use Feroz\MultiTenancyBundle\DependencyInjection\MultiTenancyTags;
+use Feroz\MultiTenancyBundle\DependencyInjection\OptionalPackage;
 use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
+use Feroz\MultiTenancyBundle\Exception\InvalidTenantRegistryException;
 use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
@@ -20,26 +25,54 @@ use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
-use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
-use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
-use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
-use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
-use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
-use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
-use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
+use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
+use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
+use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
+use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantEntity;
+use Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection\Fixtures\TenantAwareTenant;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 
+#[CoversClass(InvalidTenantRegistryException::class)]
+#[CoversClass(TenantMessengerPass::class)]
+#[CoversClass(SharedMiddlewarePass::class)]
+#[CoversClass(TenantDoctrinePass::class)]
+#[CoversClass(OptionalPackage::class)]
+#[CoversClass(TenantAwareCacheKeyGenerator::class)]
+#[CoversClass(TenantAwareCachePoolFactory::class)]
+#[CoversClass(TenantSchemaAuditCommand::class)]
+#[CoversClass(MultiTenancyTags::class)]
+#[CoversClass(TenantSchemaAuditor::class)]
+#[CoversClass(TenantWriteListener::class)]
+#[CoversClass(TenantMetadataRegistry::class)]
+#[CoversClass(MultiDatabaseIsolationStrategy::class)]
+#[CoversClass(TenantSwitchingMiddleware::class)]
+#[CoversClass(DiscriminatorIsolationStrategy::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(TenantMiddleware::class)]
+#[CoversClass(ExplicitTenantResolver::class)]
+#[CoversClass(HeaderTenantResolver::class)]
+#[CoversClass(SubdomainTenantResolver::class)]
+#[CoversClass(ApiTenantAssertionListener::class)]
+#[CoversClass(EntityTenantIssuerProvider::class)]
+#[CoversClass(TenantIssuerAssertionListener::class)]
+#[CoversClass(TenantPermissionVoter::class)]
+#[CoversClass(TenantTokenAssertionListener::class)]
+#[CoversClass(DoctrineTenantRegistry::class)]
+#[CoversClass(InMemoryTenantRegistry::class)]
 #[CoversClass(FerozMultiTenancyExtension::class)]
 #[CoversClass(TenantFilterPass::class)]
 final class FerozMultiTenancyExtensionTest extends TestCase
@@ -150,8 +183,7 @@ final class FerozMultiTenancyExtensionTest extends TestCase
             ],
         ]);
 
-        $priority = static fn (string $id): int => $container->getDefinition($id)
-            ->getTag(MultiTenancyTags::RESOLVER)[0]['priority'];
+        $priority = static fn (string $id): int => self::priority($container, $id, MultiTenancyTags::RESOLVER);
 
         self::assertGreaterThan($priority(HeaderTenantResolver::class), $priority(ExplicitTenantResolver::class));
         self::assertGreaterThan($priority(SubdomainTenantResolver::class), $priority(HeaderTenantResolver::class));
@@ -337,10 +369,9 @@ final class FerozMultiTenancyExtensionTest extends TestCase
             'security' => ['enabled' => true, 'membership_provider' => 'app.memberships'],
         ]);
 
-        $tag = $container->getDefinition(TenantTokenAssertionListener::class)
-            ->getTag('kernel.event_listener')[0];
+        $priority = self::priority($container, TenantTokenAssertionListener::class, 'kernel.event_listener');
 
-        self::assertLessThan(8, $tag['priority'], 'must run after the firewall authenticates');
+        self::assertLessThan(8, $priority, 'must run after the firewall authenticates');
     }
 
     public function testApiSecurityIsDisabledByDefault(): void
@@ -397,7 +428,7 @@ final class FerozMultiTenancyExtensionTest extends TestCase
         $decorator = $container->getDefinition('app.cache.stats.tenant_aware');
         $decorated = $decorator->getDecoratedService();
 
-        self::assertSame(TenantAwareCachePool::class, $decorator->getClass());
+        self::assertSame([TenantAwareCachePoolFactory::class, 'decorate'], $decorator->getFactory());
         self::assertNotNull($decorated, 'the definition must decorate the named pool');
         self::assertSame('app.cache.stats', $decorated[0]);
     }
@@ -437,7 +468,7 @@ final class FerozMultiTenancyExtensionTest extends TestCase
         self::assertFalse($container->hasDefinition(TenantMiddleware::class));
     }
 
-    public function testMessengerRegistersTaggedMiddleware(): void
+    public function testMessengerRegistersTheMiddleware(): void
     {
         $container = $this->build([
             'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
@@ -446,7 +477,6 @@ final class FerozMultiTenancyExtensionTest extends TestCase
 
         $definition = $container->getDefinition(TenantMiddleware::class);
 
-        self::assertTrue($definition->hasTag('messenger.middleware'));
         self::assertTrue($definition->getArgument(2), 'unstamped messages are refused by default');
     }
 
@@ -489,10 +519,8 @@ final class FerozMultiTenancyExtensionTest extends TestCase
             ],
         ]);
 
-        $issuer = $container->getDefinition(TenantIssuerAssertionListener::class)
-            ->getTag('kernel.event_listener')[0]['priority'];
-        $claim = $container->getDefinition(ApiTenantAssertionListener::class)
-            ->getTag('kernel.event_listener')[0]['priority'];
+        $issuer = self::priority($container, TenantIssuerAssertionListener::class, 'kernel.event_listener');
+        $claim = self::priority($container, ApiTenantAssertionListener::class, 'kernel.event_listener');
 
         self::assertGreaterThan($claim, $issuer);
     }
@@ -538,5 +566,61 @@ final class FerozMultiTenancyExtensionTest extends TestCase
         ], compile: true);
 
         self::assertTrue($container->isCompiled());
+    }
+
+    private static function priority(ContainerBuilder $container, string $id, string $tag): int
+    {
+        $attributes = $container->getDefinition($id)->getTag($tag)[0] ?? null;
+        self::assertIsArray($attributes);
+        self::assertIsInt($attributes['priority'] ?? null);
+
+        return $attributes['priority'];
+    }
+
+    public function testAPresetThatTurnsSecurityOnSaysSo(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('enabled by preset: api');
+
+        $this->build(['preset' => 'api']);
+    }
+
+    public function testAMissingOptionalPackageIsNamed(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('composer require vendor/missing');
+
+        OptionalPackage::require('multi_tenancy.feature.enabled', 'vendor/missing', 'Vendor\Missing\SomeInterface');
+    }
+
+    /**
+     * Without DoctrineBundle there is no entity manager to protect, and an
+     * application may use only the tenant context.
+     */
+    public function testThePassesLeaveAnUnrelatedContainerAlone(): void
+    {
+        $container = new ContainerBuilder();
+        $before = array_keys($container->getDefinitions());
+
+        (new TenantFilterPass())->process($container);
+        (new TenantDoctrinePass())->process($container);
+        (new SharedMiddlewarePass())->process($container);
+        (new TenantMessengerPass())->process($container);
+
+        self::assertSame($before, array_keys($container->getDefinitions()));
+    }
+
+    /**
+     * It is looked up before a tenant is known, so nothing would ever resolve.
+     */
+    public function testATenantEntityThatIsItselfTenantAwareIsRejected(): void
+    {
+        $this->expectException(InvalidTenantRegistryException::class);
+        $this->expectExceptionMessage('#[TenantShared]');
+
+        $this->build([
+            'resolvers' => ['subdomain' => ['enabled' => false]],
+            'registry' => ['entity' => TenantAwareTenant::class],
+        ]);
     }
 }

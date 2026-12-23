@@ -50,7 +50,7 @@ final class DoctrineTenantRegistry implements TenantRegistryInterface
             ->getRepository($this->entityClass)
             ->findOneBy([$this->identifierField => $identifier]);
 
-        return $this->byIdentifier[$identifier] = $this->assertTenant($tenant);
+        return $this->byIdentifier[$identifier] = null === $tenant ? null : $this->assertTenant($tenant);
     }
 
     public function findById(string|int $id): ?TenantInterface
@@ -63,7 +63,7 @@ final class DoctrineTenantRegistry implements TenantRegistryInterface
 
         $tenant = $this->entityManager->getRepository($this->entityClass)->find($id);
 
-        return $this->byId[$key] = $this->assertTenant($tenant);
+        return $this->byId[$key] = null === $tenant ? null : $this->assertTenant($tenant);
     }
 
     public function all(): iterable
@@ -71,11 +71,6 @@ final class DoctrineTenantRegistry implements TenantRegistryInterface
         if (!$this->allLoaded) {
             foreach ($this->entityManager->getRepository($this->entityClass)->findAll() as $entity) {
                 $tenant = $this->assertTenant($entity);
-
-                if (null === $tenant) {
-                    continue;
-                }
-
                 $this->byIdentifier[$tenant->getIdentifier()] = $tenant;
                 $this->byId[(string) $tenant->getId()] = $tenant;
             }
@@ -97,12 +92,8 @@ final class DoctrineTenantRegistry implements TenantRegistryInterface
         $this->allLoaded = false;
     }
 
-    private function assertTenant(?object $entity): ?TenantInterface
+    private function assertTenant(object $entity): TenantInterface
     {
-        if (null === $entity) {
-            return null;
-        }
-
         if (!$entity instanceof TenantInterface) {
             throw InvalidTenantRegistryException::notATenant($this->entityClass, $entity::class);
         }

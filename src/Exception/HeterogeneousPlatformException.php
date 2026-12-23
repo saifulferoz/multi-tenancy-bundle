@@ -22,7 +22,7 @@ final class HeterogeneousPlatformException extends \LogicException implements Mu
         string $actualPlatform,
         string $tenantIdentifier,
     ): self {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Tenant "%s" resolves to database platform %s, but the connection already generates SQL '
             .'for %s. DBAL caches the platform on first use and never re-derives it, so every query '
             .'for this tenant would be built for the wrong platform - silently, since quoting '

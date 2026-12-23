@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
+#[CoversClass(InMemoryTenantRegistry::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantListCommand::class)]
 final class TenantListCommandTest extends TestCase
 {

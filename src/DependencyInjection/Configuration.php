@@ -80,6 +80,14 @@ final class Configuration implements ConfigurationInterface
                             )
                         ->end()
                         ->scalarNode('identifier_field')->defaultValue('identifier')->end()
+                        ->scalarNode('entity_manager')
+                            ->defaultNull()
+                            ->info(
+                                'Name of the entity manager that holds the tenant list. Defaults to the '
+                                .'default one. Required with strategy "database", where the default one '
+                                .'reads from whichever tenant is active.'
+                            )
+                        ->end()
                     ->end()
                 ->end()
                 ->arrayNode('resolvers')
@@ -145,6 +153,13 @@ final class Configuration implements ConfigurationInterface
                             ->info(
                                 'Refuse messages that arrive with no tenant stamp. Disabling this lets '
                                 .'handlers run with no tenant, which fails closed at the first data access.'
+                            )
+                        ->end()
+                        ->arrayNode('buses')
+                            ->scalarPrototype()->end()
+                            ->info(
+                                'Ids of the message buses that carry a tenant. Empty means all of them. Leave '
+                                .'out a bus that receives messages from systems that know nothing of tenants.'
                             )
                         ->end()
                     ->end()

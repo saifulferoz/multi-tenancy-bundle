@@ -8,7 +8,7 @@ final class UnmarkedEntityException extends \LogicException implements MultiTena
 {
     public static function forClass(string $className): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Entity "%s" is neither #[TenantAware] nor #[TenantShared]. An unmarked entity would be '
             .'readable by every tenant. Mark it, or set unmarked_entities: allow to opt out.',
             $className,
@@ -17,7 +17,7 @@ final class UnmarkedEntityException extends \LogicException implements MultiTena
 
     public static function conflictingAttributes(string $className): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Entity "%s" is both #[TenantAware] and #[TenantShared]; these are mutually exclusive.',
             $className,
         ));

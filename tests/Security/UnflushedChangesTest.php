@@ -16,6 +16,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * discards pending writes with no diagnostic, so the switch must refuse
  * instead - losing a caller's writes silently is worse than an exception.
  */
+#[CoversClass(UnflushedChangesException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantContext::class)]
 final class UnflushedChangesTest extends DoctrineTestCase
 {
@@ -59,7 +62,7 @@ final class UnflushedChangesTest extends DoctrineTestCase
         $count = $this->entityManager->getConnection()
             ->fetchOne('SELECT COUNT(*) FROM doc WHERE id = 11');
 
-        self::assertSame(1, (int) $count, 'the pending write must still be flushable');
+        self::assertSame(1, $count, 'the pending write must still be flushable');
     }
 
     public function testSwitchIsAllowedOnACleanUnitOfWork(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Tests\Unit\Command;
 
 use Feroz\MultiTenancyBundle\Command\TenantRunner;
+use Feroz\MultiTenancyBundle\Command\TenantRunResult;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
@@ -12,6 +13,10 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(TenantRunResult::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantRunner::class)]
 final class TenantRunnerTest extends TestCase
 {

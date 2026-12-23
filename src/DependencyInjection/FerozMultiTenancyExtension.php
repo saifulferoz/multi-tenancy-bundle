@@ -5,46 +5,50 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\DependencyInjection;
 
 use Feroz\MultiTenancyBundle\Cache\TenantAwareCacheKeyGenerator;
-use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePool;
+use Feroz\MultiTenancyBundle\Cache\TenantAwareCachePoolFactory;
 use Feroz\MultiTenancyBundle\Command\TenantEachCommand;
 use Feroz\MultiTenancyBundle\Command\TenantListCommand;
-use Feroz\MultiTenancyBundle\Command\TenantSchemaAuditCommand;
 use Feroz\MultiTenancyBundle\Command\TenantRunner;
+use Feroz\MultiTenancyBundle\Command\TenantSchemaAuditCommand;
 use Feroz\MultiTenancyBundle\Doctrine\Audit\TenantSchemaAuditor;
 use Feroz\MultiTenancyBundle\Doctrine\EventListener\TenantWriteListener;
+use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantDatabaseFilter;
 use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
 use Feroz\MultiTenancyBundle\EventListener\TenantRequestListener;
-use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
+use Feroz\MultiTenancyBundle\Exception\InvalidTenantRegistryException;
 use Feroz\MultiTenancyBundle\Isolation\Database\MultiDatabaseIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\Database\TenantDsnResolver;
 use Feroz\MultiTenancyBundle\Isolation\Database\TenantSwitchingMiddleware;
+use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
 use Feroz\MultiTenancyBundle\Isolation\NullIsolationStrategy;
+use Feroz\MultiTenancyBundle\Isolation\TenantFilterActivator;
 use Feroz\MultiTenancyBundle\Isolation\TenantIsolationStrategyInterface;
 use Feroz\MultiTenancyBundle\Messenger\TenantMiddleware;
 use Feroz\MultiTenancyBundle\Resolver\ExplicitTenantResolver;
-use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
-use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
-use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
-use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerExtractor;
-use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
-use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
-use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractor;
-use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractorInterface;
-use Feroz\MultiTenancyBundle\Security\TenantMembershipProviderInterface;
-use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
-use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Resolver\HeaderTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\SubdomainTenantResolver;
 use Feroz\MultiTenancyBundle\Resolver\TenantResolverChain;
+use Feroz\MultiTenancyBundle\Security\Api\ApiTenantAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\EntityTenantIssuerProvider;
+use Feroz\MultiTenancyBundle\Security\Api\HeaderPolicy;
+use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractor;
+use Feroz\MultiTenancyBundle\Security\Api\TenantClaimExtractorInterface;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerAssertionListener;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerExtractor;
+use Feroz\MultiTenancyBundle\Security\Api\TenantIssuerProviderInterface;
+use Feroz\MultiTenancyBundle\Security\TenantMembershipProviderInterface;
+use Feroz\MultiTenancyBundle\Security\TenantPermissionVoter;
+use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Cache\Adapter\AdapterInterface;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
@@ -80,14 +84,14 @@ final class FerozMultiTenancyExtension extends Extension
          *     strategy: string,
          *     unmarked_entities: string,
          *     database: array{dsn_template: string|null, max_connections: int},
-         *     registry: array{entity: string|null, identifier_field: string},
+         *     registry: array{entity: string|null, identifier_field: string, entity_manager: string|null},
          *     resolvers: array{
          *         subdomain: array{enabled: bool, base_domain: string|null},
          *         header: array{enabled: bool, name: string},
          *         explicit: array{enabled: bool}
          *     },
          *     cache: array{enabled: bool, pools: list<string>, shared_prefix: string},
-         *     messenger: array{enabled: bool, require_stamp: bool},
+         *     messenger: array{enabled: bool, require_stamp: bool, buses: list<string>},
          *     security: array{
          *         enabled: bool,
          *         membership_provider: string|null,
@@ -106,10 +110,11 @@ final class FerozMultiTenancyExtension extends Extension
     /**
      * @param array{
      *     preset: string|null,
+     *     strategy: string,
      *     unmarked_entities: string,
-     *     registry: array{entity: string|null, identifier_field: string},
+     *     registry: array{entity: string|null, identifier_field: string, entity_manager: string|null},
      *     cache: array{enabled: bool, pools: list<string>, shared_prefix: string},
-     *     messenger: array{enabled: bool, require_stamp: bool},
+     *     messenger: array{enabled: bool, require_stamp: bool, buses: list<string>},
      *     security: array{
      *         enabled: bool,
      *         membership_provider: string|null,
@@ -127,7 +132,11 @@ final class FerozMultiTenancyExtension extends Extension
             ]),
         );
 
-        $this->registerTenantRegistry($container, $config['registry']);
+        $this->registerTenantRegistry(
+            $container,
+            $config['registry'],
+            UnmarkedEntityPolicy::from($config['unmarked_entities']),
+        );
 
         $chain = new Definition(TenantResolverChain::class, [
             // Tagged services are injected in descending priority order.
@@ -163,7 +172,9 @@ final class FerozMultiTenancyExtension extends Extension
         ]);
         $container->setDefinition(TenantRequestListener::class, $listener);
 
-        $this->registerCommands($container);
+        $tenantsShareTables = 'database' !== $config['strategy'];
+
+        $this->registerCommands($container, $tenantsShareTables);
         $this->registerCache($container, $config['cache']);
         $this->registerMessenger($container, $config['messenger']);
         $this->registerSecurity($container, $config['security'], Preset::Api->value === $config['preset']);
@@ -173,6 +184,7 @@ final class FerozMultiTenancyExtension extends Extension
                 new Reference(TenantContextInterface::class),
                 new Reference(TenantMetadataRegistry::class),
                 new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                $tenantsShareTables,
             ]);
             $writeListener->addTag('doctrine.event_listener', ['event' => 'onFlush']);
             $container->setDefinition(TenantWriteListener::class, $writeListener);
@@ -190,23 +202,17 @@ final class FerozMultiTenancyExtension extends Extension
         ContainerBuilder $container,
         array $security,
         bool $presetEnabledSecurity = false,
-    ): void
-    {
+    ): void {
         if (!$security['enabled']) {
             return;
         }
 
-        if (!interface_exists(TokenStorageInterface::class)) {
-            throw new InvalidConfigurationException(
-                'multi_tenancy.security.enabled requires symfony/security-bundle. '
-                .'Run: composer require symfony/security-bundle'
-            );
-        }
+        OptionalPackage::require('multi_tenancy.security.enabled', 'symfony/security-bundle', TokenStorageInterface::class);
 
         $providerId = $security['membership_provider'];
 
         if (null === $providerId) {
-            throw new InvalidConfigurationException(sprintf(
+            throw new InvalidConfigurationException(\sprintf(
                 'multi_tenancy.security.membership_provider must name a service implementing %s. '
                 .'Authorization derives from the membership, so there is no safe default.%s',
                 TenantMembershipProviderInterface::class,
@@ -333,12 +339,7 @@ final class FerozMultiTenancyExtension extends Extension
             return;
         }
 
-        if (!interface_exists(AdapterInterface::class)) {
-            throw new InvalidConfigurationException(
-                'multi_tenancy.cache.enabled requires symfony/cache. '
-                .'Run: composer require symfony/cache'
-            );
-        }
+        OptionalPackage::require('multi_tenancy.cache.enabled', 'symfony/cache', AdapterInterface::class);
 
         if ([] === $cache['pools']) {
             throw new InvalidConfigurationException(
@@ -357,17 +358,18 @@ final class FerozMultiTenancyExtension extends Extension
         );
 
         foreach ($cache['pools'] as $poolId) {
-            $decorator = new Definition(TenantAwareCachePool::class, [
+            $decorator = new Definition(CacheItemPoolInterface::class, [
                 new Reference('.inner'),
                 new Reference(TenantAwareCacheKeyGenerator::class),
             ]);
+            $decorator->setFactory([TenantAwareCachePoolFactory::class, 'decorate']);
             $decorator->setDecoratedService($poolId);
             $container->setDefinition($poolId.'.tenant_aware', $decorator);
         }
     }
 
     /**
-     * @param array{enabled: bool, require_stamp: bool} $messenger
+     * @param array{enabled: bool, require_stamp: bool, buses: list<string>} $messenger
      */
     private function registerMessenger(ContainerBuilder $container, array $messenger): void
     {
@@ -375,12 +377,7 @@ final class FerozMultiTenancyExtension extends Extension
             return;
         }
 
-        if (!interface_exists(MiddlewareInterface::class)) {
-            throw new InvalidConfigurationException(
-                'multi_tenancy.messenger.enabled requires symfony/messenger. '
-                .'Run: composer require symfony/messenger'
-            );
-        }
+        OptionalPackage::require('multi_tenancy.messenger.enabled', 'symfony/messenger', MiddlewareInterface::class);
 
         $middleware = new Definition(TenantMiddleware::class, [
             new Reference(TenantContextInterface::class),
@@ -388,11 +385,11 @@ final class FerozMultiTenancyExtension extends Extension
             $messenger['require_stamp'],
             new Reference('logger', ContainerBuilder::NULL_ON_INVALID_REFERENCE),
         ]);
-        $middleware->addTag('messenger.middleware');
         $container->setDefinition(TenantMiddleware::class, $middleware);
+        $container->setParameter(MultiTenancyParameters::MESSENGER_BUSES, $messenger['buses']);
     }
 
-    private function registerCommands(ContainerBuilder $container): void
+    private function registerCommands(ContainerBuilder $container, bool $tenantsShareTables): void
     {
         $runner = new Definition(TenantRunner::class, [
             new Reference(TenantContextInterface::class),
@@ -416,6 +413,7 @@ final class FerozMultiTenancyExtension extends Extension
             new Definition(TenantSchemaAuditor::class, [
                 new Reference('doctrine.orm.entity_manager'),
                 new Reference(TenantMetadataRegistry::class),
+                $tenantsShareTables,
             ]),
         );
 
@@ -427,10 +425,13 @@ final class FerozMultiTenancyExtension extends Extension
     }
 
     /**
-     * @param array{entity: string|null, identifier_field: string} $registry
+     * @param array{entity: string|null, identifier_field: string, entity_manager: string|null} $registry
      */
-    private function registerTenantRegistry(ContainerBuilder $container, array $registry): void
-    {
+    private function registerTenantRegistry(
+        ContainerBuilder $container,
+        array $registry,
+        UnmarkedEntityPolicy $policy,
+    ): void {
         if (null === $registry['entity']) {
             // Empty in-memory registry so the bundle boots out of the box.
             // Nothing resolves until an entity is configured or this alias is
@@ -448,28 +449,37 @@ final class FerozMultiTenancyExtension extends Extension
 
         // Fail at build time rather than on the first request that resolves.
         if (!class_exists($entity)) {
-            throw new InvalidConfigurationException(sprintf(
+            throw new InvalidConfigurationException(\sprintf(
                 'multi_tenancy.registry.entity "%s" does not exist.',
                 $entity,
             ));
         }
 
         if (!is_a($entity, TenantInterface::class, allow_string: true)) {
-            throw new InvalidConfigurationException(sprintf(
+            throw new InvalidConfigurationException(\sprintf(
                 'multi_tenancy.registry.entity "%s" must implement %s.',
                 $entity,
                 TenantInterface::class,
             ));
         }
 
-        $container->setDefinition(
-            DoctrineTenantRegistry::class,
-            new Definition(DoctrineTenantRegistry::class, [
-                new Reference('doctrine.orm.entity_manager'),
-                $entity,
-                $registry['identifier_field'],
-            ]),
-        );
+        // Looked up before a tenant is known, so the filter would refuse it.
+        if ((new TenantMetadataRegistry($policy))->for($entity)->isAware()) {
+            throw InvalidTenantRegistryException::notTenantShared($entity);
+        }
+
+        $definition = new Definition(DoctrineTenantRegistry::class, [
+            new Reference(null === $registry['entity_manager']
+                ? 'doctrine.orm.entity_manager'
+                : \sprintf('doctrine.orm.%s_entity_manager', $registry['entity_manager'])),
+            $entity,
+            $registry['identifier_field'],
+        ]);
+        // Workers live for hours. Without a reset a suspended tenant would be
+        // served from the memo until the process restarts.
+        $definition->addTag('kernel.reset', ['method' => 'reset']);
+        $container->setDefinition(DoctrineTenantRegistry::class, $definition);
+        $container->setParameter(MultiTenancyParameters::REGISTRY_ENTITY_MANAGER, $registry['entity_manager']);
         $container->setAlias(TenantRegistryInterface::class, DoctrineTenantRegistry::class);
     }
 
@@ -530,6 +540,7 @@ final class FerozMultiTenancyExtension extends Extension
     {
         if ('database' === $config['strategy']) {
             $this->registerDatabaseStrategy($container, $config['database']);
+            $this->registerFilter($container, TenantDatabaseFilter::class, $config['doctrine']['filter_name']);
 
             return;
         }
@@ -545,12 +556,34 @@ final class FerozMultiTenancyExtension extends Extension
                 ]),
             );
             $container->setAlias(TenantIsolationStrategyInterface::class, DiscriminatorIsolationStrategy::class);
+            $this->registerFilter($container, TenantFilter::class, $config['doctrine']['filter_name']);
 
             return;
         }
 
         $container->setDefinition(NullIsolationStrategy::class, new Definition(NullIsolationStrategy::class));
         $container->setAlias(TenantIsolationStrategyInterface::class, NullIsolationStrategy::class);
+    }
+
+    /**
+     * Read by TenantDoctrinePass, which can see DoctrineBundle's services.
+     *
+     * @param class-string $filterClass
+     */
+    private function registerFilter(ContainerBuilder $container, string $filterClass, string $filterName): void
+    {
+        $container->setParameter(MultiTenancyParameters::FILTER_CLASS, $filterClass);
+        $container->setParameter(MultiTenancyParameters::FILTER_NAME, $filterName);
+
+        $container->setDefinition(
+            TenantFilterActivator::class,
+            new Definition(TenantFilterActivator::class, [
+                new Reference('doctrine.orm.entity_manager'),
+                $filterName,
+                TenantFilter::PARAMETER,
+                new Reference(TenantFilterInitializer::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+            ]),
+        );
     }
 
     /**
@@ -567,7 +600,7 @@ final class FerozMultiTenancyExtension extends Extension
         }
 
         if (!str_contains($template, TenantDsnResolver::PLACEHOLDER)) {
-            throw new InvalidConfigurationException(sprintf(
+            throw new InvalidConfigurationException(\sprintf(
                 'multi_tenancy.database.dsn_template must contain the placeholder "%s", or every '
                 .'tenant would resolve to the same database.',
                 TenantDsnResolver::PLACEHOLDER,
@@ -585,14 +618,17 @@ final class FerozMultiTenancyExtension extends Extension
             new Reference(TenantDsnResolver::class),
             $database['max_connections'],
         ]);
+        // TenantDoctrinePass restricts it to the connection being switched and
+        // points the strategy at the instance DoctrineBundle creates for it.
         $middleware->addTag('doctrine.middleware');
         $container->setDefinition(TenantSwitchingMiddleware::class, $middleware);
 
         $container->setDefinition(
             MultiDatabaseIsolationStrategy::class,
             new Definition(MultiDatabaseIsolationStrategy::class, [
-                new Reference('doctrine.dbal.default_connection'),
+                new Reference('database_connection'),
                 new Reference(TenantSwitchingMiddleware::class),
+                new Reference(TenantFilterActivator::class),
             ]),
         );
         $container->setAlias(TenantIsolationStrategyInterface::class, MultiDatabaseIsolationStrategy::class);

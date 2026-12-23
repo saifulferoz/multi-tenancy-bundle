@@ -21,6 +21,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * checks an entity belonging to one tenant can be inserted, updated or deleted
  * while another tenant is active.
  */
+#[CoversClass(CrossTenantWriteException::class)]
+#[CoversClass(DiscriminatorIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantWriteListener::class)]
 #[CoversClass(TenantMetadataRegistry::class)]
 final class CrossTenantWriteTest extends DoctrineTestCase
@@ -61,7 +65,7 @@ final class CrossTenantWriteTest extends DoctrineTestCase
         $stored = $this->entityManager->getConnection()
             ->fetchOne('SELECT tenant_id FROM note WHERE id = 1');
 
-        self::assertSame(1, (int) $stored);
+        self::assertSame(1, $stored);
     }
 
     public function testInsertCarryingAForeignTenantIdIsRejected(): void
@@ -210,5 +214,19 @@ final class CrossTenantWriteTest extends DoctrineTestCase
             ->fetchOne('SELECT body FROM note WHERE id = 7');
 
         self::assertSame('after', $body);
+    }
+
+    public function testSharedEntitiesCanBeUpdatedByAnyTenant(): void
+    {
+        $this->entityManager->getConnection()->executeStatement("INSERT INTO currency VALUES ('EUR', 'Euro')");
+
+        $this->context->runFor(new Tenant(1, 'acme'), function (): void {
+            $currency = $this->entityManager->find(Currency::class, 'EUR');
+            self::assertNotNull($currency);
+            $currency->label = 'euro';
+            $this->entityManager->flush();
+        });
+
+        self::assertSame('euro', $this->entityManager->getConnection()->fetchOne('SELECT label FROM currency'));
     }
 }

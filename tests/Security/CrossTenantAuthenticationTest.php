@@ -27,6 +27,9 @@ use Symfony\Component\Security\Core\User\InMemoryUserProvider;
  * These tests exercise the provider in isolation, with token binding out of the
  * picture, so the defence is proven to stand on its own.
  */
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantUserProvider::class)]
 final class CrossTenantAuthenticationTest extends TestCase
 {
@@ -83,13 +86,10 @@ final class CrossTenantAuthenticationTest extends TestCase
      */
     public function testRejectionUsesSymfonysOwnDeauthenticationPath(): void
     {
-        try {
-            $this->context->runFor($this->globex, fn () => $this->provider()
-                ->refreshUser(new InMemoryUser('alice', 'x')));
-            self::fail('expected rejection');
-        } catch (UserNotFoundException $e) {
-            self::assertInstanceOf(UserNotFoundException::class, $e);
-        }
+        $this->expectException(UserNotFoundException::class);
+
+        $this->context->runFor($this->globex, fn () => $this->provider()
+            ->refreshUser(new InMemoryUser('alice', 'x')));
     }
 
     /**
@@ -155,5 +155,11 @@ final class CrossTenantAuthenticationTest extends TestCase
 
         self::assertSame(['post.publish'], $inAcme);
         self::assertSame(['post.read'], $inGlobex);
+    }
+
+    public function testSupportsWhateverTheWrappedProviderSupports(): void
+    {
+        self::assertTrue($this->provider()->supportsClass(InMemoryUser::class));
+        self::assertFalse($this->provider()->supportsClass(\stdClass::class));
     }
 }

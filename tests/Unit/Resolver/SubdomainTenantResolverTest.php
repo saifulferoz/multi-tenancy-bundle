@@ -14,6 +14,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
+#[CoversClass(InMemoryTenantRegistry::class)]
+#[CoversClass(ResolutionContext::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(SubdomainTenantResolver::class)]
 final class SubdomainTenantResolverTest extends TestCase
 {

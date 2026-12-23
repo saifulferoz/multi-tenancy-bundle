@@ -12,7 +12,7 @@ final class UnflushedChangesException extends \LogicException implements MultiTe
 {
     public static function onTenantSwitch(int $count): self
     {
-        return new self(sprintf(
+        return new self(\sprintf(
             'Refusing to switch tenant with %d unflushed change(s) pending: switching clears the '
             .'EntityManager, which would discard them silently. Flush or clear before switching.',
             $count,

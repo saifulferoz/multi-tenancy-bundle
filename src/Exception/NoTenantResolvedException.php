@@ -13,4 +13,13 @@ final class NoTenantResolvedException extends \RuntimeException implements Multi
             .'use TenantContext::hasTenant() to branch, or runFor() to establish one.'
         );
     }
+
+    public static function forEntity(string $className): self
+    {
+        return new self(\sprintf(
+            'Refusing to read tenant-aware entity "%s" with no active tenant: the query would not '
+            .'be limited to one tenant. Establish one with TenantContext::runFor().',
+            $className,
+        ));
+    }
 }

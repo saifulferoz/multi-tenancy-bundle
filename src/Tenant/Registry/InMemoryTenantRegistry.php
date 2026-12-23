@@ -29,7 +29,7 @@ final class InMemoryTenantRegistry implements TenantRegistryInterface
     public function findById(string|int $id): ?TenantInterface
     {
         foreach ($this->byIdentifier as $tenant) {
-            if ($tenant->getId() === $id) {
+            if ((string) $tenant->getId() === (string) $id) {
                 return $tenant;
             }
         }

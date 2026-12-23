@@ -18,6 +18,7 @@ use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\Note;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Two real, separate SQLite databases holding rows with COLLIDING ids. That
@@ -25,6 +26,11 @@ use PHPUnit\Framework\TestCase;
  * with no notion of a tenant, so a correct connection swap alone does not
  * isolate anything.
  */
+#[CoversClass(ActiveTransactionException::class)]
+#[CoversClass(TenantDsnResolver::class)]
+#[CoversClass(TenantSwitchingMiddleware::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(MultiDatabaseIsolationStrategy::class)]
 #[CoversClass(TenantSwitchingDriver::class)]
 final class MultiDatabaseIsolationTest extends TestCase
@@ -55,7 +61,7 @@ final class MultiDatabaseIsolationTest extends TestCase
                 'CREATE TABLE note (id INTEGER PRIMARY KEY, tenant_id INTEGER, body TEXT NOT NULL)'
             );
             // Same id in both databases.
-            $seed->executeStatement(sprintf("INSERT INTO note VALUES (1, %d, '%s')", 'acme' === $slug ? 1 : 2, $body));
+            $seed->executeStatement(\sprintf("INSERT INTO note VALUES (1, %d, '%s')", 'acme' === $slug ? 1 : 2, $body));
             $seed->close();
         }
 
@@ -83,8 +89,7 @@ final class MultiDatabaseIsolationTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map(unlink(...), glob($this->dir.'/*.sqlite') ?: []);
-        @rmdir($this->dir);
+        (new Filesystem())->remove($this->dir);
     }
 
     public function testEachTenantReadsItsOwnDatabase(): void
@@ -193,7 +198,7 @@ final class MultiDatabaseIsolationTest extends TestCase
         $count = $this->context->runFor($this->acme, fn (): mixed => $this->connection
             ->fetchOne('SELECT COUNT(*) FROM note WHERE id = 99'));
 
-        self::assertSame(1, (int) $count, 'the in-flight write must not have been discarded');
+        self::assertSame(1, $count, 'the in-flight write must not have been discarded');
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Feroz\MultiTenancyBundle\Isolation\Database;
 
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Feroz\MultiTenancyBundle\Exception\InvalidTenantIdentifierException;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
@@ -15,6 +16,8 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
  * The identifier is substituted into a DSN and, during provisioning, into
  * CREATE DATABASE, so it is re-validated here rather than trusted: the registry
  * is not necessarily the only source of tenants.
+ *
+ * @phpstan-import-type Params from DriverManager
  */
 final class TenantDsnResolver
 {
@@ -43,9 +46,9 @@ final class TenantDsnResolver
     ];
 
     /**
-     * @param array<string, mixed> $defaults connection params to fall back on
+     * @param Params $defaults connection params to fall back on
      *
-     * @return array<string, mixed>
+     * @return Params
      */
     public function resolve(TenantInterface $tenant, array $defaults = []): array
     {
@@ -70,9 +73,9 @@ final class TenantDsnResolver
      * slash and the file cannot be opened. Restore it when the DSN clearly
      * meant an absolute path.
      *
-     * @param array<string, mixed> $params
+     * @param Params $params
      *
-     * @return array<string, mixed>
+     * @return Params
      */
     private function restoreAbsolutePath(string $dsn, array $params): array
     {

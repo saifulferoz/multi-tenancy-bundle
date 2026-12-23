@@ -22,7 +22,7 @@ final class TenantFilter extends SQLFilter
         }
 
         // getParameter() returns an already-quoted value; do not re-quote.
-        return sprintf(
+        return \sprintf(
             '%s.%s = %s',
             $targetTableAlias,
             $targetEntity->getColumnName('tenantId'),

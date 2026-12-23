@@ -26,6 +26,9 @@ final class TenantSchemaAuditor
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly TenantMetadataRegistry $metadata,
+        // With one database per tenant, tenants share no table: a tenant column
+        // is optional and a plain unique key cannot clash across tenants.
+        private readonly bool $tenantsShareTables = true,
     ) {
     }
 
@@ -71,14 +74,18 @@ final class TenantSchemaAuditor
             return $this->auditSharedEntity($class);
         }
 
+        if (!$this->tenantsShareTables) {
+            return $this->auditAssociations($class);
+        }
+
         $field = $tenantMetadata->requireField();
 
         if (!$class->hasField($field)) {
             return [new AuditFinding(
                 AuditSeverity::Error,
                 $class->getName(),
-                sprintf('Tenant field "%s" is not mapped', $field),
-                sprintf(
+                \sprintf('Tenant field "%s" is not mapped', $field),
+                \sprintf(
                     'The entity is #[TenantAware] but has no mapped field "%s", so the filter cannot '
                     .'constrain it. Add the field or point the attribute at the right one.',
                     $field,
@@ -118,8 +125,8 @@ final class TenantSchemaAuditor
             $findings[] = new AuditFinding(
                 AuditSeverity::Error,
                 $class->getName(),
-                sprintf('Field "%s" is globally unique', $fieldName),
-                sprintf(
+                \sprintf('Field "%s" is globally unique', $fieldName),
+                \sprintf(
                     'unique: true on a tenant-aware entity makes "%s" unique across every tenant, so '
                     .'the second tenant to use a value cannot save. Replace it with a composite '
                     .'#[ORM\UniqueConstraint(columns: ["%s", "%s"])].',
@@ -130,11 +137,12 @@ final class TenantSchemaAuditor
             );
         }
 
-        /** @var list<array{name?: string, columns: list<string>}> $uniqueConstraints */
+        /** @var array<string, array{columns?: list<string>, fields?: list<string>}> $uniqueConstraints */
         $uniqueConstraints = $class->table['uniqueConstraints'] ?? [];
 
         foreach ($uniqueConstraints as $name => $constraint) {
-            $columns = $constraint['columns'] ?? [];
+            // A constraint names either columns or properties, never both.
+            $columns = $constraint['columns'] ?? array_map($class->getColumnName(...), $constraint['fields'] ?? []);
 
             if (\in_array($tenantColumn, $columns, true)) {
                 continue;
@@ -143,8 +151,8 @@ final class TenantSchemaAuditor
             $findings[] = new AuditFinding(
                 AuditSeverity::Error,
                 $class->getName(),
-                sprintf('Unique constraint "%s" omits the tenant column', (string) $name),
-                sprintf(
+                \sprintf('Unique constraint "%s" omits the tenant column', (string) $name),
+                \sprintf(
                     'UNIQUE(%s) applies across every tenant. Add "%s" to make it UNIQUE(%s, %s).',
                     implode(', ', $columns),
                     $tenantColumn,
@@ -187,8 +195,8 @@ final class TenantSchemaAuditor
             $findings[] = new AuditFinding(
                 AuditSeverity::Warning,
                 $class->getName(),
-                sprintf('Association "%s" points at shared entity %s', $name, $target),
-                sprintf(
+                \sprintf('Association "%s" points at shared entity %s', $name, $target),
+                \sprintf(
                     'Tenant-aware entities referencing shared data is usually correct. Confirm that '
                     .'%s really is global: if any tenant can modify it, the change is visible to all.',
                     $target,
@@ -222,8 +230,8 @@ final class TenantSchemaAuditor
             $findings[] = new AuditFinding(
                 AuditSeverity::Error,
                 $class->getName(),
-                sprintf('Shared entity references tenant-owned %s', $mapping->targetEntity),
-                sprintf(
+                \sprintf('Shared entity references tenant-owned %s', $mapping->targetEntity),
+                \sprintf(
                     'Association "%s" points from #[TenantShared] data at a tenant-owned entity, so '
                     .'the shared row belongs to one tenant in practice and is reachable from every '
                     .'other. Either mark this entity #[TenantAware] or drop the association.',

@@ -7,9 +7,9 @@ namespace Feroz\MultiTenancyBundle\Security;
 use Feroz\MultiTenancyBundle\Exception\CrossTenantTokenException;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 
 /**

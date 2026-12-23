@@ -29,6 +29,10 @@ use PHPUnit\Framework\TestCase;
  * strategy takes one, which guarantees the registry is present before the
  * strategy can enable the filter.
  */
+#[CoversClass(TenantFilter::class)]
+#[CoversClass(TenantMetadataRegistry::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantFilterInitializer::class)]
 #[CoversClass(DiscriminatorIsolationStrategy::class)]
 final class FilterInitializationTest extends TestCase
@@ -74,7 +78,7 @@ final class FilterInitializationTest extends TestCase
         );
 
         $bodies = $context->runFor(new Tenant(1, 'acme'), function () use ($entityManager): array {
-            $notes = $entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult();
+            $notes = $entityManager->getRepository(Note::class)->findAll();
 
             return array_map(static fn (Note $n): string => $n->body, $notes);
         });
@@ -100,7 +104,7 @@ final class FilterInitializationTest extends TestCase
         $context = new TenantContext($strategy, $entityManager);
 
         $bodies = $context->runFor(new Tenant(2, 'globex'), function () use ($entityManager): array {
-            $notes = $entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult();
+            $notes = $entityManager->getRepository(Note::class)->findAll();
 
             return array_map(static fn (Note $n): string => $n->body, $notes);
         });
@@ -123,7 +127,7 @@ final class FilterInitializationTest extends TestCase
         );
 
         $count = $context->runFor(new Tenant(1, 'acme'), fn (): int => \count(
-            $entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult()
+            $entityManager->getRepository(Note::class)->findAll()
         ));
 
         self::assertSame(1, $count);

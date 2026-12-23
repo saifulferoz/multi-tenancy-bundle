@@ -5,6 +5,64 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Reading a `#[TenantAware]` entity with no active tenant now throws**
+  `NoTenantResolvedException`. It used to return every tenant's rows. Wrap such
+  code in `TenantContext::runFor()`.
+- `strategy: database` with `registry.entity` now needs
+  `registry.entity_manager`, on a connection that is not switched per tenant.
+- A `registry.entity` marked `#[TenantAware]` is refused when the container is
+  built. It could never have resolved a tenant.
+- Remove a hand-written `tenant` filter declaration or `TenantMiddleware`
+  bus entry if you have one. Both still work but are no longer needed.
+- Cache keys change only for tenant ids with special characters. Entries under
+  the old keys are no longer read.
+- Removed, as nothing used them: `TenantWriteListener::getSubscribedEvents()`,
+  `TenantAwareCacheKeyGenerator::stripPrefix()` and
+  `TenantSwitchingMiddleware::isInstalled()`.
+
+### Security
+
+- Reads fail closed: the filter is active from the moment the entity manager is
+  created, and stays active after a scope ends.
+- `strategy: database`: evicting a pooled connection could hand one tenant
+  another tenant's connection.
+- `strategy: database`: a scope that ended with a transaction open left the
+  outer scope on the inner tenant's database.
+- Cache keys of two tenants could collide when an identifier contained a dot or
+  equalled the shared namespace, and lazily read `getItems()` results could come
+  from a tenant activated later.
+- A suspended tenant stayed active in long-running workers, because the registry
+  was never reset between messages.
+- A tenant identifier ending in a newline passed validation.
+
+### Added
+
+- The tenant filter is registered and enabled without any Doctrine
+  configuration.
+- `registry.entity_manager` and `messenger.buses`.
+- With `strategy: database`, entities need no tenant column, and
+  `tenant:schema:audit` no longer asks for one.
+- `AbstractTenantFilter`, for applications that bring their own filter.
+
+### Fixed
+
+- `strategy: database` failed on the first tenant switch in a real application,
+  because the strategy held a different middleware instance from the connection.
+- `messenger.enabled: true` did nothing: Symfony has no tag for middleware.
+- A tenant-aware pool no longer loses `CacheInterface` and
+  `TagAwareCacheInterface`.
+- A closed connection reconnects instead of being served from the pool again.
+- `tenant:schema:audit` reported a unique constraint declared with `fields:` as
+  missing the tenant.
+- `InMemoryTenantRegistry::findById()` finds an integer id given as a string.
+
+### Development
+
+- CI requires 100% line and method coverage, the coding standard, PHPStan at
+  level max with strict rules, and a clean `composer audit`.
+
 ## [1.1.0] - 2026-08-06
 
 ### Added

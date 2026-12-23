@@ -77,10 +77,49 @@ jobs:
       - uses: ramsey/composer-install@v3
 
       - name: PHPStan
-        run: vendor/bin/phpstan analyse --no-progress
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
-  composer-validate:
-    name: Validate composer.json
+  coding-standard:
+    name: Coding standard
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+          coverage: none
+
+      - uses: ramsey/composer-install@v3
+
+      - name: PHP CS Fixer
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+  coverage:
+    name: Coverage (100% required)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: xdebug
+
+      - uses: ramsey/composer-install@v3
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit --coverage-clover var/clover.xml
+
+      - name: Require 100%
+        run: php tools/check-coverage.php var/clover.xml
+
+  composer:
+    name: Validate and audit dependencies
     runs-on: ubuntu-latest
 
     steps:
@@ -92,3 +131,8 @@ jobs:
           coverage: none
 
       - run: composer validate --strict --no-check-lock
+
+      - uses: ramsey/composer-install@v3
+
+      - name: Known vulnerabilities
+        run: composer audit

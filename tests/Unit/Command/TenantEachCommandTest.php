@@ -19,6 +19,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
+#[CoversClass(TenantRunner::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(InMemoryTenantRegistry::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantEachCommand::class)]
 final class TenantEachCommandTest extends TestCase
 {
@@ -195,6 +200,25 @@ final class TenantEachCommandTest extends TestCase
 
         self::assertStringContainsString('acme', $display);
         self::assertStringContainsString('globex', $display);
+    }
+
+    public function testAnEmptySelectionIsReported(): void
+    {
+        $command = new TenantEachCommand(new InMemoryTenantRegistry(), new TenantRunner($this->context));
+        $tester = new CommandTester($command);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['command_line' => 'app:record', '--all' => true]));
+        self::assertStringContainsString('No tenants matched', $tester->getDisplay());
+    }
+
+    public function testTheCommandNeedsAnApplicationToFindTheOthers(): void
+    {
+        $registry = new InMemoryTenantRegistry([new Tenant(1, 'acme')]);
+
+        $this->expectException(\LogicException::class);
+
+        (new CommandTester(new TenantEachCommand($registry, new TenantRunner($this->context))))
+            ->execute(['command_line' => 'app:record', '--all' => true]);
     }
 }
 

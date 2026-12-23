@@ -7,9 +7,12 @@ namespace Feroz\MultiTenancyBundle\Isolation\Database;
 use Doctrine\DBAL\Driver;
 use Doctrine\DBAL\Driver\API\ExceptionConverter;
 use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Exception as DriverException;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\ServerVersionProvider;
 use Feroz\MultiTenancyBundle\Exception\HeterogeneousPlatformException;
+use Feroz\MultiTenancyBundle\Exception\TenantDatabaseUnreachableException;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
 /**
@@ -28,12 +31,19 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
  * Swapping the database is only half of isolation. The ORM identity map is
  * keyed by class + id with no notion of a tenant, and ids collide across tenant
  * databases, so TenantContext::runFor() must also clear the EntityManager.
+ *
+ * @phpstan-import-type Params from DriverManager
  */
 final class TenantSwitchingDriver implements Driver
 {
     private const string DEFAULT_KEY = "\0default";
 
     private ?TenantInterface $tenant = null;
+
+    /**
+     * Whether a connection was already handed out since the last switch.
+     */
+    private bool $connected = false;
 
     /**
      * The driver every tenant must agree on, seeded from the application's
@@ -57,11 +67,20 @@ final class TenantSwitchingDriver implements Driver
     public function switchTo(?TenantInterface $tenant): void
     {
         $this->tenant = $tenant;
+        $this->connected = false;
     }
 
     public function getActiveTenant(): ?TenantInterface
     {
         return $this->tenant;
+    }
+
+    /**
+     * Forgets the active tenant's pooled handle, so it is never reused.
+     */
+    public function discardActiveConnection(): void
+    {
+        unset($this->pool[$this->poolKey()]);
     }
 
     public function pooledConnectionCount(): int
@@ -78,11 +97,20 @@ final class TenantSwitchingDriver implements Driver
     }
 
     /**
-     * @param array<string, mixed> $params
+     * @param Params $params
      */
     public function connect(array $params): DriverConnection
     {
-        $key = null === $this->tenant ? self::DEFAULT_KEY : (string) $this->tenant->getId();
+        $key = $this->poolKey();
+
+        if ($this->connected) {
+            // Asked again without a switch, so the application closed the
+            // connection itself, usually because the server dropped it. The
+            // pooled handle is the one it wants to be rid of.
+            unset($this->pool[$key]);
+        }
+
+        $this->connected = true;
 
         if (isset($this->pool[$key])) {
             $connection = $this->pool[$key];
@@ -96,7 +124,7 @@ final class TenantSwitchingDriver implements Driver
             // Evict the coldest. A DriverConnection exposes no transaction
             // state, so the strategy refuses to switch mid-transaction before
             // we ever get here.
-            array_shift($this->pool);
+            unset($this->pool[array_key_first($this->pool)]);
         }
 
         // Seeded from the application's configured params before any tenant
@@ -104,12 +132,32 @@ final class TenantSwitchingDriver implements Driver
         // rather than whichever tenant happened to connect first.
         $this->driverName ??= \is_string($params['driver'] ?? null) ? $params['driver'] : null;
 
-        if (null !== $this->tenant) {
-            $params = $this->dsnResolver->resolve($this->tenant, $params);
-            $this->assertHomogeneousPlatform($params);
+        $tenant = $this->tenant;
+
+        if (null === $tenant) {
+            return $this->pool[$key] = $this->decorated->connect($params);
         }
 
-        return $this->pool[$key] = $this->decorated->connect($params);
+        $params = $this->dsnResolver->resolve($tenant, $params);
+        $this->assertHomogeneousPlatform($params, $tenant);
+
+        try {
+            return $this->pool[$key] = $this->decorated->connect($params);
+        } catch (DriverException $e) {
+            // Never fall back to the default database: a brief outage would
+            // become writes in the wrong place.
+            throw TenantDatabaseUnreachableException::forTenant($tenant, $e);
+        }
+    }
+
+    /**
+     * The prefix keeps the key a string. PHP turns "7" into the integer 7, and
+     * integer keys are renumbered by functions such as array_shift(), which
+     * would file one tenant's connection under another tenant's id.
+     */
+    private function poolKey(): string
+    {
+        return null === $this->tenant ? self::DEFAULT_KEY : 'tenant:'.$this->tenant->getId();
     }
 
     /**
@@ -122,9 +170,9 @@ final class TenantSwitchingDriver implements Driver
      * SQLite accepts MySQL's backtick quoting without complaint, so this is a
      * quiet wrong-behaviour failure rather than a syntax error.
      *
-     * @param array<string, mixed> $params
+     * @param Params $params
      */
-    private function assertHomogeneousPlatform(array $params): void
+    private function assertHomogeneousPlatform(array $params, TenantInterface $tenant): void
     {
         $driver = $params['driver'] ?? null;
 
@@ -144,7 +192,7 @@ final class TenantSwitchingDriver implements Driver
             throw HeterogeneousPlatformException::between(
                 $this->driverName,
                 $driver,
-                $this->tenant?->getIdentifier() ?? 'unknown',
+                $tenant->getIdentifier(),
             );
         }
     }

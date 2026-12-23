@@ -44,7 +44,7 @@ final class TenantListCommand extends Command
         }
 
         $io->table(['Identifier', 'ID', 'Status'], $rows);
-        $io->writeln(sprintf('<info>%d tenant(s)</info>', \count($rows)));
+        $io->writeln(\sprintf('<info>%d tenant(s)</info>', \count($rows)));
 
         return Command::SUCCESS;
     }

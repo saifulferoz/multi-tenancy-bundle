@@ -27,6 +27,12 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
  * an entity using it satisfies every layer that reads the tenant field, so
  * nobody has to take that on trust.
  */
+#[CoversClass(TenantWriteListener::class)]
+#[CoversClass(TenantMetadataRegistry::class)]
+#[CoversClass(DiscriminatorIsolationStrategy::class)]
+#[CoversClass(TenantPermissionVoter::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantOwnedTrait::class)]
 final class TenantOwnedTraitTest extends DoctrineTestCase
 {
@@ -70,7 +76,7 @@ final class TenantOwnedTraitTest extends DoctrineTestCase
         $stored = $this->entityManager->getConnection()
             ->fetchOne('SELECT tenant_id FROM trait_note WHERE id = 1');
 
-        self::assertSame(1, (int) $stored);
+        self::assertSame(1, $stored);
     }
 
     public function testTheDiscriminatorFilterScopesReads(): void
@@ -115,7 +121,7 @@ final class TenantOwnedTraitTest extends DoctrineTestCase
 
     public function testTheTraitSatisfiesTenantOwnedInterface(): void
     {
-        self::assertInstanceOf(TenantOwnedInterface::class, $this->note(4, 'x'));
+        self::assertContains(TenantOwnedInterface::class, class_implements(TraitBackedNote::class));
     }
 
     /**

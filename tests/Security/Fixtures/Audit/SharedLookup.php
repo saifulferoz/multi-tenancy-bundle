@@ -18,4 +18,10 @@ class SharedLookup
 
     #[ORM\Column(type: 'string')]
     public string $label = '';
+
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    public ?self $parent = null;
+
+    #[ORM\ManyToOne(targetEntity: Unmarked::class)]
+    public ?Unmarked $unmarked = null;
 }

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Doctrine\EventListener;
 
 use Doctrine\ORM\Event\OnFlushEventArgs;
-use Doctrine\ORM\Events;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\UnitOfWork;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Exception\CrossTenantWriteException;
+use Feroz\MultiTenancyBundle\Exception\MisconfiguredFilterException;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Psr\Log\LoggerInterface;
 
@@ -31,15 +31,10 @@ final class TenantWriteListener
         private readonly TenantContextInterface $tenantContext,
         private readonly TenantMetadataRegistry $metadata,
         private readonly ?LoggerInterface $logger = null,
+        // With one database per tenant the connection decides where a write
+        // lands, so entities may leave the tenant column out.
+        private readonly bool $requireTenantColumn = true,
     ) {
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function getSubscribedEvents(): array
-    {
-        return [Events::onFlush];
     }
 
     public function onFlush(OnFlushEventArgs $args): void
@@ -75,6 +70,11 @@ final class TenantWriteListener
         }
 
         $field = $metadata->requireField();
+
+        if (!$this->hasTenantColumn($classMetadata, $field)) {
+            return;
+        }
+
         $current = $classMetadata->getFieldValue($entity, $field);
 
         if (null === $current) {
@@ -100,13 +100,41 @@ final class TenantWriteListener
             return;
         }
 
-        $value = $classMetadata->getFieldValue($entity, $metadata->requireField());
+        $field = $metadata->requireField();
+
+        if (!$this->hasTenantColumn($classMetadata, $field)) {
+            return;
+        }
+
+        $value = $classMetadata->getFieldValue($entity, $field);
 
         if (null === $value) {
             throw CrossTenantWriteException::withoutActiveTenant($entity::class);
         }
 
         $this->assertMatchesActiveTenant($entity::class, $value);
+    }
+
+    /**
+     * @param ClassMetadata<object> $classMetadata
+     *
+     * @return bool false when the entity has no tenant column and needs none
+     */
+    private function hasTenantColumn(ClassMetadata $classMetadata, string $field): bool
+    {
+        if ($classMetadata->hasField($field)) {
+            return true;
+        }
+
+        if ($this->requireTenantColumn) {
+            throw MisconfiguredFilterException::missingTenantField($classMetadata->getName(), $field);
+        }
+
+        // Nothing to compare, but the write still needs a tenant: without one
+        // it would land in the default database.
+        $this->activeTenantId($classMetadata->getName());
+
+        return false;
     }
 
     private function activeTenantId(string $className): string|int

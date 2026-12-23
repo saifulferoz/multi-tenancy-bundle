@@ -11,6 +11,7 @@ use Feroz\MultiTenancyBundle\Doctrine\Filter\TenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantMetadataRegistry;
 use Feroz\MultiTenancyBundle\Doctrine\UnmarkedEntityPolicy;
 use Feroz\MultiTenancyBundle\Exception\MisconfiguredFilterException;
+use Feroz\MultiTenancyBundle\Exception\NoTenantResolvedException;
 use Feroz\MultiTenancyBundle\Isolation\Discriminator\DiscriminatorIsolationStrategy;
 use Feroz\MultiTenancyBundle\Tenant\Tenant;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
@@ -23,6 +24,12 @@ use PHPUnit\Framework\TestCase;
  * The production filter, driven by the attribute metadata registry rather than
  * a hard-coded field name.
  */
+#[CoversClass(TenantMetadataRegistry::class)]
+#[CoversClass(MisconfiguredFilterException::class)]
+#[CoversClass(NoTenantResolvedException::class)]
+#[CoversClass(DiscriminatorIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
+#[CoversClass(TenantContext::class)]
 #[CoversClass(TenantFilter::class)]
 final class TenantFilterTest extends TestCase
 {
@@ -61,7 +68,7 @@ final class TenantFilterTest extends TestCase
     public function testFiltersTenantAwareEntitiesByAttribute(): void
     {
         $bodies = $this->context->runFor(new Tenant(1, 'acme'), function (): array {
-            $notes = $this->entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult();
+            $notes = $this->entityManager->getRepository(Note::class)->findAll();
 
             return array_map(static fn (Note $n): string => $n->body, $notes);
         });
@@ -72,7 +79,7 @@ final class TenantFilterTest extends TestCase
     public function testOtherTenantSeesItsOwnRowsOnly(): void
     {
         $bodies = $this->context->runFor(new Tenant(2, 'globex'), function (): array {
-            $notes = $this->entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult();
+            $notes = $this->entityManager->getRepository(Note::class)->findAll();
 
             return array_map(static fn (Note $n): string => $n->body, $notes);
         });
@@ -87,7 +94,7 @@ final class TenantFilterTest extends TestCase
     public function testSharedEntitiesAreNotFiltered(): void
     {
         $labels = $this->context->runFor(new Tenant(1, 'acme'), function (): array {
-            $rows = $this->entityManager->createQuery('SELECT c FROM '.Currency::class.' c')->getResult();
+            $rows = $this->entityManager->getRepository(Currency::class)->findAll();
 
             return array_map(static fn (Currency $c): string => $c->label, $rows);
         });
@@ -95,9 +102,13 @@ final class TenantFilterTest extends TestCase
         self::assertSame(['Euro'], $labels);
     }
 
-    public function testFilterIsInactiveOutsideATenantScope(): void
+    public function testReadingIsRefusedOnceATenantScopeHasEnded(): void
     {
-        self::assertFalse($this->entityManager->getFilters()->isEnabled('tenant'));
+        $this->context->runFor(new Tenant(1, 'acme'), static fn () => null);
+
+        $this->expectException(NoTenantResolvedException::class);
+
+        $this->entityManager->getRepository(Note::class)->findAll();
     }
 
     /**
@@ -112,7 +123,7 @@ final class TenantFilterTest extends TestCase
         $this->expectException(MisconfiguredFilterException::class);
 
         $this->context->runFor(new Tenant(1, 'acme'), function (): void {
-            $this->entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult();
+            $this->entityManager->getRepository(Note::class)->findAll();
         });
     }
 
@@ -123,11 +134,11 @@ final class TenantFilterTest extends TestCase
     public function testFilterStaysConfiguredAcrossTenantSwitches(): void
     {
         $first = $this->context->runFor(new Tenant(1, 'acme'), fn (): int => \count(
-            $this->entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult()
+            $this->entityManager->getRepository(Note::class)->findAll()
         ));
 
         $second = $this->context->runFor(new Tenant(2, 'globex'), fn (): int => \count(
-            $this->entityManager->createQuery('SELECT n FROM '.Note::class.' n')->getResult()
+            $this->entityManager->getRepository(Note::class)->findAll()
         ));
 
         self::assertSame(1, $first);

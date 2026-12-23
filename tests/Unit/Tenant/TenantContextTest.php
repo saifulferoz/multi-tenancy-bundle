@@ -14,6 +14,10 @@ use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+#[CoversClass(InactiveTenantException::class)]
+#[CoversClass(NoTenantResolvedException::class)]
+#[CoversClass(NullIsolationStrategy::class)]
+#[CoversClass(Tenant::class)]
 #[CoversClass(TenantContext::class)]
 final class TenantContextTest extends TestCase
 {
@@ -162,6 +166,22 @@ final class TenantContextTest extends TestCase
         });
 
         self::assertSame('acme', $strategy->lastActivated);
+    }
+
+    public function testARequestCannotEnterASuspendedTenant(): void
+    {
+        $this->expectException(InactiveTenantException::class);
+
+        (new TenantContext(new NullIsolationStrategy()))->enter(new Tenant(3, 'suspended', active: false));
+    }
+
+    public function testLeavingWithNoTenantIsHarmless(): void
+    {
+        $context = new TenantContext(new NullIsolationStrategy());
+
+        $context->leave();
+
+        self::assertFalse($context->hasTenant());
     }
 }
 
