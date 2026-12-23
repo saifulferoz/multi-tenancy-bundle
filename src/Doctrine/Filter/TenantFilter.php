@@ -22,12 +22,18 @@ final class TenantFilter extends AbstractTenantFilter
             throw MisconfiguredFilterException::missingTenantField($targetEntity->getName(), $tenantField);
         }
 
+        $column = $targetTableAlias.'.'.$targetEntity->getColumnName($tenantField);
+
         // getParameter() returns an already-quoted, escaped value.
-        return \sprintf(
-            '%s.%s = %s',
-            $targetTableAlias,
-            $targetEntity->getColumnName($tenantField),
-            $this->getParameter(self::PARAMETER),
-        );
+        if ($this->readsSharedRows($targetEntity)) {
+            return \sprintf(
+                '%s IN (%s, %s)',
+                $column,
+                $this->getParameter(self::PARAMETER),
+                $this->getParameter(self::SHARED_OWNER_PARAMETER),
+            );
+        }
+
+        return \sprintf('%s = %s', $column, $this->getParameter(self::PARAMETER));
     }
 }

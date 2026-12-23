@@ -225,6 +225,38 @@ manager. There is nothing to add to `doctrine.yaml`. If you declare a filter of
 your own under the same name (`doctrine.filter_name`), yours is used; extend
 `AbstractTenantFilter` so that it keeps the rule below.
 
+### Rows shared by every tenant
+
+Some tables hold both kinds of row: templates you publish for everyone, next to
+the ones each tenant writes. Name one tenant as the owner of the shared rows:
+
+```yaml
+multi_tenancy:
+    shared_owner: platform   # identifier of an ordinary tenant in the registry
+```
+
+and opt in per entity:
+
+```php
+#[ORM\Entity]
+#[TenantAware(readShared: true)]
+class Template {}
+```
+
+| Active tenant | Reads | Writes |
+| --- | --- | --- |
+| `acme` | its own rows and `platform`'s | its own rows |
+| `platform` | its own rows only | its own rows |
+
+- Entities that do not opt in stay private, `platform`'s rows included.
+- Leave `shared_owner` empty and `readShared` has no effect. An identifier that
+  is not in the registry throws, rather than quietly hiding the shared rows.
+- `UNIQUE(tenant_id, slug)` lets a tenant reuse a shared slug, so a lookup by
+  slug alone can find two rows. Decide which one wins.
+- `TenantPermissionVoter` still refuses a subject owned by another tenant, shared
+  rows included. Check a permission to view them without passing the subject.
+- `tenant:each` runs for `platform` too, as for any tenant.
+
 ### Reads with no active tenant are refused
 
 With either strategy, reading a `#[TenantAware]` entity while no tenant is
@@ -732,6 +764,7 @@ multi_tenancy:
     preset: ~                        # api | web — a starting point, always overridable
     strategy: discriminator          # discriminator | database | none
     unmarked_entities: strict        # strict | allow
+    shared_owner: ~                  # tenant whose rows all may read; discriminator only
     database:                        # strategy: database only
         dsn_template: ~              # must contain %%identifier%%
         max_connections: 5

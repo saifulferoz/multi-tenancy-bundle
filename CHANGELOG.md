@@ -5,6 +5,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- `shared_owner` and `#[TenantAware(readShared: true)]`: every tenant can read
+  one tenant's rows next to its own, and only that tenant can write them. Off by
+  default.
+
+## [1.2.0] - 2026-12-23
+
 ### Upgrading
 
 - **Reading a `#[TenantAware]` entity with no active tenant now throws**

@@ -25,6 +25,12 @@ abstract class AbstractTenantFilter extends SQLFilter
 {
     public const string PARAMETER = 'tenant_id';
 
+    /**
+     * Id of the tenant whose rows every tenant may read. Unset when nothing is
+     * shared.
+     */
+    public const string SHARED_OWNER_PARAMETER = 'shared_owner_id';
+
     private static ?TenantMetadataRegistry $registry = null;
 
     public static function setMetadataRegistry(TenantMetadataRegistry $registry): void
@@ -58,6 +64,18 @@ abstract class AbstractTenantFilter extends SQLFilter
         }
 
         return $this->constrain($targetEntity, $targetTableAlias, $metadata->requireField());
+    }
+
+    /**
+     * Whether the active tenant also reads the shared owner's rows of this
+     * entity. A filter that never asks keeps every entity private.
+     *
+     * @param ClassMetadata<object> $targetEntity
+     */
+    final protected function readsSharedRows(ClassMetadata $targetEntity): bool
+    {
+        return $this->hasParameter(self::SHARED_OWNER_PARAMETER)
+            && true === self::$registry?->for($targetEntity->getName())->readShared;
     }
 
     /**

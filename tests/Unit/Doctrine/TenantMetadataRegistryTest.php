@@ -36,6 +36,15 @@ final class TenantMetadataRegistryTest extends TestCase
         self::assertSame('ownerId', $metadata->requireField());
     }
 
+    public function testReadingSharedRowsIsOptInAndInherited(): void
+    {
+        $registry = new TenantMetadataRegistry();
+
+        self::assertFalse($registry->for(AwareEntity::class)->readShared);
+        self::assertTrue($registry->for(ReadsSharedEntity::class)->readShared);
+        self::assertTrue($registry->for(ReadsSharedChildEntity::class)->readShared);
+    }
+
     public function testResolvesSharedEntity(): void
     {
         $metadata = (new TenantMetadataRegistry())->for(SharedEntity::class);
@@ -100,6 +109,15 @@ final class TenantMetadataRegistryTest extends TestCase
 
 #[TenantAware]
 class AwareEntity
+{
+}
+
+#[TenantAware(readShared: true)]
+class ReadsSharedEntity
+{
+}
+
+final class ReadsSharedChildEntity extends ReadsSharedEntity
 {
 }
 

@@ -41,6 +41,7 @@ use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Feroz\MultiTenancyBundle\Tests\Security\Fixtures\TenantEntity;
 use Feroz\MultiTenancyBundle\Tests\Unit\DependencyInjection\Fixtures\TenantAwareTenant;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -309,6 +310,28 @@ final class FerozMultiTenancyExtensionTest extends TestCase
      * A template without the placeholder points every tenant at one database,
      * which is silent cross-tenant access rather than an obvious failure.
      */
+    #[DataProvider('strategiesWithoutASharedTable')]
+    public function testASharedOwnerNeedsTenantsToShareTables(string $strategy): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('shared_owner requires strategy "discriminator"; got "'.$strategy.'"');
+
+        $this->build([
+            'strategy' => $strategy,
+            'shared_owner' => 'platform',
+            'resolvers' => ['subdomain' => ['base_domain' => 'app.example.com']],
+        ]);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function strategiesWithoutASharedTable(): iterable
+    {
+        yield 'database' => ['database'];
+        yield 'none' => ['none'];
+    }
+
     public function testDsnTemplateMustContainThePlaceholder(): void
     {
         $this->expectException(InvalidConfigurationException::class);

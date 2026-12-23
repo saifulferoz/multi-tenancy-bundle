@@ -68,6 +68,14 @@ final class Configuration implements ConfigurationInterface
                     ->defaultValue(UnmarkedEntityPolicy::Strict->value)
                     ->info('strict: an entity with neither #[TenantAware] nor #[TenantShared] is a configuration error.')
                 ->end()
+                ->scalarNode('shared_owner')
+                    ->defaultNull()
+                    ->info(
+                        'Identifier of the tenant whose rows every tenant may read, on entities marked '
+                        .'#[TenantAware(readShared: true)]. Only that tenant can write them. Requires '
+                        .'strategy "discriminator". Empty means nothing is shared.'
+                    )
+                ->end()
                 ->arrayNode('registry')
                     ->addDefaultsIfNotSet()
                     ->children()

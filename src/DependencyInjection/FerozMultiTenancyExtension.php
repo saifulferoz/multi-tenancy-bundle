@@ -45,6 +45,7 @@ use Feroz\MultiTenancyBundle\Security\TenantTokenAssertionListener;
 use Feroz\MultiTenancyBundle\Tenant\Registry\DoctrineTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\InMemoryTenantRegistry;
 use Feroz\MultiTenancyBundle\Tenant\Registry\TenantRegistryInterface;
+use Feroz\MultiTenancyBundle\Tenant\SharedOwner;
 use Feroz\MultiTenancyBundle\Tenant\TenantContext;
 use Feroz\MultiTenancyBundle\Tenant\TenantContextInterface;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
@@ -83,6 +84,7 @@ final class FerozMultiTenancyExtension extends Extension
          *     preset: string|null,
          *     strategy: string,
          *     unmarked_entities: string,
+         *     shared_owner: string|null,
          *     database: array{dsn_template: string|null, max_connections: int},
          *     registry: array{entity: string|null, identifier_field: string, entity_manager: string|null},
          *     resolvers: array{
@@ -532,12 +534,23 @@ final class FerozMultiTenancyExtension extends Extension
     /**
      * @param array{
      *     strategy: string,
+     *     shared_owner: string|null,
      *     database: array{dsn_template: string|null, max_connections: int},
      *     doctrine: array{filter_name: string}
      * } $config
      */
     private function registerIsolation(ContainerBuilder $container, array $config): void
     {
+        $sharedOwner = $config['shared_owner'];
+
+        if ('discriminator' !== $config['strategy'] && null !== $sharedOwner && '' !== $sharedOwner) {
+            throw new InvalidConfigurationException(\sprintf(
+                'multi_tenancy.shared_owner requires strategy "discriminator"; got "%s". Tenants can '
+                .'read shared rows only where they share a table.',
+                $config['strategy'],
+            ));
+        }
+
         if ('database' === $config['strategy']) {
             $this->registerDatabaseStrategy($container, $config['database']);
             $this->registerFilter($container, TenantDatabaseFilter::class, $config['doctrine']['filter_name']);
@@ -547,12 +560,17 @@ final class FerozMultiTenancyExtension extends Extension
 
         if ('discriminator' === $config['strategy']) {
             $container->setDefinition(
+                SharedOwner::class,
+                new Definition(SharedOwner::class, [new Reference(TenantRegistryInterface::class), $sharedOwner]),
+            );
+            $container->setDefinition(
                 DiscriminatorIsolationStrategy::class,
                 new Definition(DiscriminatorIsolationStrategy::class, [
                     new Reference('doctrine.orm.entity_manager'),
                     $config['doctrine']['filter_name'],
                     TenantFilter::PARAMETER,
                     new Reference(TenantFilterInitializer::class, ContainerBuilder::NULL_ON_INVALID_REFERENCE),
+                    new Reference(SharedOwner::class),
                 ]),
             );
             $container->setAlias(TenantIsolationStrategyInterface::class, DiscriminatorIsolationStrategy::class);

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Feroz\MultiTenancyBundle\Isolation;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Feroz\MultiTenancyBundle\Doctrine\Filter\AbstractTenantFilter;
 use Feroz\MultiTenancyBundle\Doctrine\TenantFilterInitializer;
+use Feroz\MultiTenancyBundle\Tenant\SharedOwner;
 use Feroz\MultiTenancyBundle\Tenant\TenantInterface;
 
 /**
@@ -26,16 +28,26 @@ final readonly class TenantFilterActivator
         // filter can be enabled, including where no request or console event
         // fires: functional tests, fixtures, workers between messages.
         ?TenantFilterInitializer $filterInitializer = null,
+        private ?SharedOwner $sharedOwner = null,
     ) {
         $filterInitializer?->install();
     }
 
     public function bind(TenantInterface $tenant): void
     {
-        $this->entityManager
+        // Looked up first: if it fails, the filter must not be left half bound.
+        $sharedOwnerId = $this->sharedOwner?->findId();
+
+        $filter = $this->entityManager
             ->getFilters()
             ->enable($this->filterName)
             ->setParameter($this->parameterName, $tenant->getId());
+
+        // A parameter, not a property of the filter: Doctrine caches the SQL of
+        // a query per set of filter parameters.
+        if (null !== $sharedOwnerId) {
+            $filter->setParameter(AbstractTenantFilter::SHARED_OWNER_PARAMETER, $sharedOwnerId);
+        }
     }
 
     /**
